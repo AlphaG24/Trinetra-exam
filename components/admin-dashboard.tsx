@@ -1,0 +1,840 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type {
+  AcademicYear,
+  AdminTestUpdatePayload,
+  Coupon,
+  CreateCouponPayload,
+  CreateSeriesPayload,
+  Purchase,
+  Question,
+  Test,
+  TestSeries,
+  UploadedAsset,
+  User,
+  ValidityPlan
+} from "@/lib/types";
+import { DEFAULT_VALIDITY_PLANS, YEAR_OPTIONS } from "@/lib/seed";
+
+type AdminDashboardProps = {
+  subjects: string[];
+  initialTests: Test[];
+};
+
+type ManualQuestionDraft = {
+  prompt: string;
+  topic: string;
+  type: Question["type"];
+  marks: number;
+  negativeMarks: number;
+  options: string;
+  answer: string;
+};
+
+type ReviewQuestionDraft = {
+  id: string;
+  prompt: string;
+  topic: string;
+  type: Question["type"];
+  marks: number;
+  negativeMarks: number;
+  optionsText: string;
+  answerText: string;
+};
+
+type ReviewDraft = {
+  testId: string;
+  notes: string;
+  questions: ReviewQuestionDraft[];
+};
+
+type FileWithRelativePath = File & {
+  webkitRelativePath?: string;
+};
+
+type CommerceOverview = {
+  tests: Test[];
+  users: User[];
+  series: TestSeries[];
+  coupons: Coupon[];
+  listings: Array<{
+    id: string;
+    contributorUserId: string;
+    seriesId: string;
+    headline: string;
+    description: string;
+    revenueSharePercent: number;
+    status: "draft" | "pending" | "approved" | "rejected";
+    adminNote?: string;
+    createdAt: string;
+    contributorName: string;
+    seriesTitle: string;
+  }>;
+  purchases: Purchase[];
+  enrollments: Array<{ id: string }>;
+};
+
+type SeriesFormState = {
+  title: string;
+  subject: string;
+  description: string;
+  allowCoupons: boolean;
+  marketplace: boolean;
+  testIds: string[];
+  tags: string;
+  pricePlans: ValidityPlan[];
+};
+
+type CouponFormState = {
+  code: string;
+  type: "percent" | "fixed" | "waive";
+  value: number;
+  applicableSeriesIds: string[];
+  active: boolean;
+  maxUses: number;
+  expiresAt: string;
+};
+
+const initialDraft: ManualQuestionDraft = {
+  prompt: "",
+  topic: "",
+  type: "MCQ",
+  marks: 2,
+  negativeMarks: 0.67,
+  options: "",
+  answer: ""
+};
+
+const emptyCommerce: CommerceOverview = {
+  tests: [],
+  users: [],
+  series: [],
+  coupons: [],
+  listings: [],
+  purchases: [],
+  enrollments: []
+};
+
+function buildDefaultPlanState(): ValidityPlan[] {
+  return DEFAULT_VALIDITY_PLANS.map((plan) => ({ ...plan }));
+}
+
+function buildSeriesForm(subjects: string[]): SeriesFormState {
+  return {
+    title: "",
+    subject: subjects[0] ?? "",
+    description: "",
+    allowCoupons: true,
+    marketplace: false,
+    testIds: [],
+    tags: "",
+    pricePlans: buildDefaultPlanState()
+  };
+}
+
+export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) {
+  const [authenticated, setAuthenticated] = useState(false);
+  const [loadingAuth, setLoadingAuth] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [savingReview, setSavingReview] = useState(false);
+  const [tests, setTests] = useState(initialTests);
+  const [commerce, setCommerce] = useState<CommerceOverview>(emptyCommerce);
+  const [credentials, setCredentials] = useState({
+    email: "",
+    password: ""
+  });
+  const [manualQuestions, setManualQuestions] = useState<Question[]>([]);
+  const [questionFiles, setQuestionFiles] = useState<FileWithRelativePath[]>([]);
+  const [answerFiles, setAnswerFiles] = useState<FileWithRelativePath[]>([]);
+  const [folderFiles, setFolderFiles] = useState<FileWithRelativePath[]>([]);
+  const [draft, setDraft] = useState<ManualQuestionDraft>(initialDraft);
+  const [reviewDraft, setReviewDraft] = useState<ReviewDraft | null>(null);
+  const [selectedReviewAssetPath, setSelectedReviewAssetPath] = useState<string | null>(null);
+  const [seriesForm, setSeriesForm] = useState<SeriesFormState>(() => buildSeriesForm(subjects));
+  const [couponForm, setCouponForm] = useState<CouponFormState>({
+    code: "",
+    type: "percent",
+    value: 25,
+    applicableSeriesIds: [],
+    active: true,
+    maxUses: 100,
+    expiresAt: ""
+  });
+  const [listingNotes, setListingNotes] = useState<Record<string, string>>({});
+  const [form, setForm] = useState({
+    title: "",
+    subject: subjects[0] ?? "",
+    durationMinutes: 60,
+    submissionPolicy: "both" as Test["submissionPolicy"],
+    questionSourceType: "pdf_png",
+    answerSourceType: "separate",
+    availabilityYears: [...YEAR_OPTIONS] as AcademicYear[],
+    gateSyllabusOnly: true,
+    notes: ""
+  });
+  const [message, setMessage] = useState<string | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    folderInputRef.current?.setAttribute("webkitdirectory", "");
+    folderInputRef.current?.setAttribute("directory", "");
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function bootstrap() {
+      const [testsResponse, commerceResponse] = await Promise.all([
+        fetch("/api/admin/tests", { credentials: "include" }),
+        fetch("/api/admin/commerce", { credentials: "include" })
+      ]);
+
+      if (ignore) {
+        return;
+      }
+
+      if (testsResponse.ok && commerceResponse.ok) {
+        const testsPayload = (await testsResponse.json()) as { tests: Test[] };
+        const commercePayload = (await commerceResponse.json()) as CommerceOverview;
+        setAuthenticated(true);
+        setTests(testsPayload.tests);
+        setCommerce(commercePayload);
+      }
+      setLoadingAuth(false);
+    }
+
+    void bootstrap();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  async function refreshDashboard() {
+    const [testsResponse, commerceResponse] = await Promise.all([
+      fetch("/api/admin/tests", { credentials: "include" }),
+      fetch("/api/admin/commerce", { credentials: "include" })
+    ]);
+
+    if (testsResponse.ok) {
+      const testsPayload = (await testsResponse.json()) as { tests: Test[] };
+      setTests(testsPayload.tests);
+    }
+
+    if (commerceResponse.ok) {
+      const commercePayload = (await commerceResponse.json()) as CommerceOverview;
+      setCommerce(commercePayload);
+    }
+  }
+
+  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage(null);
+
+    const response = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(credentials)
+    });
+
+    const payload = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      setMessage(payload.error ?? "Invalid admin credentials.");
+      return;
+    }
+
+    setAuthenticated(true);
+    setCredentials((current) => ({ ...current, password: "" }));
+    await refreshDashboard();
+  }
+
+  async function handleLogout() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    setAuthenticated(false);
+    setMessage(null);
+    setReviewDraft(null);
+    setSelectedReviewAssetPath(null);
+  }
+
+  function addManualQuestion() {
+    if (!draft.prompt.trim() || !draft.topic.trim() || !draft.answer.trim()) {
+      setMessage("Question text, topic, and answer are required.");
+      return;
+    }
+
+    if ((draft.type === "MCQ" || draft.type === "MSQ") && !draft.options.trim()) {
+      setMessage("MCQ and MSQ questions need options.");
+      return;
+    }
+
+    const question: Question = {
+      id: `manual-${Date.now()}`,
+      prompt: draft.prompt.trim(),
+      topic: draft.topic.trim(),
+      type: draft.type,
+      marks: Number(draft.marks),
+      negativeMarks: draft.type === "MCQ" ? Number(draft.negativeMarks) : 0,
+      answer:
+        draft.type === "MSQ"
+          ? draft.answer.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean)
+          : draft.type === "NAT"
+            ? draft.answer.trim()
+            : draft.answer.trim().toUpperCase()
+    };
+
+    if (draft.type !== "NAT") {
+      question.options = draft.options.split("\n").map((item) => item.trim()).filter(Boolean);
+    }
+
+    setManualQuestions((current) => [...current, question]);
+    setDraft(initialDraft);
+    setMessage(null);
+  }
+
+  async function uploadAssetBucket(files: FileWithRelativePath[]) {
+    if (files.length === 0) {
+      return [] as UploadedAsset[];
+    }
+
+    const formData = new FormData();
+    for (const file of files) {
+      formData.append("files", file);
+      formData.append("relativePaths", file.webkitRelativePath || "");
+    }
+
+    const response = await fetch("/api/admin/assets", {
+      method: "POST",
+      body: formData
+    });
+
+    const payload = (await response.json()) as { assets?: UploadedAsset[]; error?: string };
+    if (!response.ok || !payload.assets) {
+      throw new Error(payload.error ?? "Unable to upload selected files.");
+    }
+
+    return payload.assets;
+  }
+
+  async function createTest(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage(null);
+    setSubmitting(true);
+
+    try {
+      const [uploadedQuestionFiles, uploadedAnswerFiles, uploadedFolderFiles] = await Promise.all([
+        uploadAssetBucket(questionFiles),
+        uploadAssetBucket(answerFiles),
+        uploadAssetBucket(folderFiles)
+      ]);
+
+      const response = await fetch("/api/admin/tests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          notes:
+            form.notes.trim() ||
+            "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+          assetSummary: {
+            questionFiles: uploadedQuestionFiles,
+            answerFiles: uploadedAnswerFiles,
+            folderFiles: uploadedFolderFiles
+          },
+          questions: manualQuestions
+        })
+      });
+
+      const payload = (await response.json()) as { test?: Test; createdTests?: Test[]; tests?: Test[]; error?: string };
+      if (!response.ok || !payload.tests) {
+        throw new Error(payload.error ?? "Unable to create test.");
+      }
+
+      const createdTests = payload.createdTests ?? (payload.test ? [payload.test] : []);
+      setTests(payload.tests);
+      setManualQuestions([]);
+      setQuestionFiles([]);
+      setAnswerFiles([]);
+      setFolderFiles([]);
+      setForm({
+        title: "",
+        subject: subjects[0] ?? "",
+        durationMinutes: 60,
+        submissionPolicy: "both" as Test["submissionPolicy"],
+        questionSourceType: "pdf_png",
+        answerSourceType: "separate",
+        availabilityYears: [...YEAR_OPTIONS],
+        gateSyllabusOnly: true,
+        notes: ""
+      });
+      if (folderInputRef.current) {
+        folderInputRef.current.value = "";
+      }
+      await refreshDashboard();
+      setMessage(
+        createdTests.length > 1
+          ? `Created ${createdTests.length} tests from the bulk upload.`
+          : createdTests[0]
+            ? `Created ${createdTests[0].title}. Structured parsing results were saved.`
+            : "Created the test."
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to create test.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function startReview(test: Test) {
+    const reviewAssets = getStoredAssets(test);
+    setReviewDraft({
+      testId: test.id,
+      notes: test.notes,
+      questions: test.questions.map(toReviewQuestionDraft)
+    });
+    setSelectedReviewAssetPath(reviewAssets[0]?.storedPath ?? null);
+    setMessage(null);
+  }
+
+  function updateReviewQuestion(index: number, patch: Partial<ReviewQuestionDraft>) {
+    setReviewDraft((current) => {
+      if (!current) {
+        return current;
+      }
+      const questions = current.questions.map((question, questionIndex) => questionIndex === index ? { ...question, ...patch } : question);
+      return { ...current, questions };
+    });
+  }
+
+  function removeReviewQuestion(index: number) {
+    setReviewDraft((current) => {
+      if (!current) {
+        return current;
+      }
+      return { ...current, questions: current.questions.filter((_, questionIndex) => questionIndex !== index) };
+    });
+  }
+
+  function addReviewQuestion() {
+    setReviewDraft((current) => current ? { ...current, questions: [...current.questions, createEmptyReviewQuestion()] } : current);
+  }
+
+  async function saveReview() {
+    if (!reviewDraft) {
+      return;
+    }
+
+    try {
+      setSavingReview(true);
+      const payload: AdminTestUpdatePayload = {
+        testId: reviewDraft.testId,
+        notes: reviewDraft.notes.trim(),
+        questions: reviewDraft.questions.map(fromReviewQuestionDraft)
+      };
+
+      const response = await fetch("/api/admin/tests", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = (await response.json()) as { tests?: Test[]; error?: string; test?: Test };
+      if (!response.ok || !data.tests || !data.test) {
+        throw new Error(data.error ?? "Unable to save review changes.");
+      }
+
+      setTests(data.tests);
+      setReviewDraft({
+        testId: data.test.id,
+        notes: data.test.notes,
+        questions: data.test.questions.map(toReviewQuestionDraft)
+      });
+      await refreshDashboard();
+      setMessage(`Saved review changes for ${data.test.title}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save review changes.");
+    } finally {
+      setSavingReview(false);
+    }
+  }
+
+  async function createSeriesAction(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage(null);
+
+    try {
+      const payload: CreateSeriesPayload = {
+        title: seriesForm.title,
+        subject: seriesForm.subject,
+        description: seriesForm.description,
+        testIds: seriesForm.testIds,
+        allowCoupons: seriesForm.allowCoupons,
+        marketplace: seriesForm.marketplace,
+        pricePlans: seriesForm.pricePlans,
+        tags: seriesForm.tags.split(",").map((item) => item.trim()).filter(Boolean)
+      };
+
+      const response = await fetch("/api/admin/commerce", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create-series", payload })
+      });
+      const result = (await response.json()) as CommerceOverview & { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Unable to create series.");
+      }
+
+      setCommerce(result);
+      setSeriesForm(buildSeriesForm(subjects));
+      setMessage(`Created paid series ${payload.title}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to create series.");
+    }
+  }
+
+  async function createCouponAction(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage(null);
+
+    try {
+      const payload: CreateCouponPayload = {
+        code: couponForm.code,
+        type: couponForm.type,
+        value: couponForm.value,
+        applicableSeriesIds: couponForm.applicableSeriesIds,
+        active: couponForm.active,
+        maxUses: couponForm.maxUses,
+        expiresAt: couponForm.expiresAt || undefined
+      };
+
+      const response = await fetch("/api/admin/commerce", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create-coupon", payload })
+      });
+      const result = (await response.json()) as CommerceOverview & { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Unable to create coupon.");
+      }
+
+      setCommerce(result);
+      setCouponForm({
+        code: "",
+        type: "percent",
+        value: 25,
+        applicableSeriesIds: [],
+        active: true,
+        maxUses: 100,
+        expiresAt: ""
+      });
+      setMessage("Coupon created successfully.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to create coupon.");
+    }
+  }
+
+  async function reviewListingAction(listingId: string, status: "approved" | "rejected") {
+    setMessage(null);
+    try {
+      const response = await fetch("/api/admin/commerce", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "review-listing", payload: { listingId, status, adminNote: listingNotes[listingId] } })
+      });
+      const result = (await response.json()) as CommerceOverview & { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error ?? "Unable to review listing.");
+      }
+
+      setCommerce(result);
+      setMessage(`Listing ${status}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to review listing.");
+    }
+  }
+
+  function toggleAvailabilityYear(year: AcademicYear) {
+    setForm((current) => ({
+      ...current,
+      availabilityYears: current.availabilityYears.includes(year)
+        ? current.availabilityYears.filter((item) => item !== year)
+        : [...current.availabilityYears, year]
+    }));
+  }
+
+  async function deleteTestAction(testId: string, title: string) {
+    const confirmed = window.confirm(`Delete "${title}"? This will also remove linked attempts and series references.`);
+    if (!confirmed) {
+      return;
+    }
+
+    setMessage(null);
+    const response = await fetch(`/api/admin/tests?testId=${encodeURIComponent(testId)}`, {
+      method: "DELETE"
+    });
+    const payload = (await response.json()) as { tests?: Test[]; error?: string };
+    if (!response.ok || !payload.tests) {
+      setMessage(payload.error ?? "Unable to delete the test.");
+      return;
+    }
+
+    setReviewDraft((current) => current?.testId === testId ? null : current);
+    setSelectedReviewAssetPath(null);
+    setTests(payload.tests);
+    await refreshDashboard();
+    setMessage(`Deleted ${title}.`);
+  }
+
+  async function deleteSeriesAction(seriesId: string, title: string) {
+    const confirmed = window.confirm(`Delete series "${title}"? Purchases, enrollments, and contributor links for this series will also be removed.`);
+    if (!confirmed) {
+      return;
+    }
+
+    setMessage(null);
+    const response = await fetch("/api/admin/commerce", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete-series", payload: { seriesId } })
+    });
+    const payload = (await response.json()) as CommerceOverview & { error?: string };
+    if (!response.ok) {
+      setMessage(payload.error ?? "Unable to delete the series.");
+      return;
+    }
+
+    setCommerce(payload);
+    setMessage(`Deleted series ${title}.`);
+  }
+
+  if (loadingAuth) {
+    return <section className="panel motion-rise motion-delay-2"><p>Checking admin session...</p></section>;
+  }
+
+  if (!authenticated) {
+    return (
+      <section className="panel narrow-panel auth-card auth-card-admin">
+        <div className="panel-heading">
+          <div>
+            <h2>Admin Access</h2>
+            <p>Sign in with your real admin email and password. Admin access is isolated from student and contributor accounts.</p>
+          </div>
+        </div>
+        <form className="stack-form" onSubmit={handleLogin}>
+          <label>
+            Admin Email
+            <input value={credentials.email} onChange={(event) => setCredentials((current) => ({ ...current, email: event.target.value }))} placeholder="Enter configured admin email" type="email" required />
+          </label>
+          <label>
+            Admin Password
+            <input value={credentials.password} onChange={(event) => setCredentials((current) => ({ ...current, password: event.target.value }))} type="password" placeholder="Enter admin password" required />
+          </label>
+          <button className="primary-button" type="submit">Unlock Dashboard</button>
+        </form>
+        <div className="feature-card compact-stack">
+          <strong>First-time setup</strong>
+          <p>Create the admin account through environment variables before deployment.</p>
+          <p>Use `TRINETRA_ADMIN_EMAIL` and `TRINETRA_ADMIN_PASSWORD` on Render or your hosting panel.</p>
+        </div>
+        {message ? <p className="status-text error-text">{message}</p> : null}
+      </section>
+    );
+  }
+
+  return (
+    <div className="page-stack">
+      <section className="panel motion-rise motion-delay-2">
+        <div className="panel-heading">
+          <div>
+            <h2>Admin Dashboard</h2>
+            <p>Upload year-specific GATE tests, review parsed questions, manage paid series, and export offline analytics for teachers.</p>
+          </div>
+          <div className="list-item-actions">
+            <a className="secondary-button" href="/api/admin/attempts/export">Export Attempts CSV</a>
+            <button className="ghost-button" type="button" onClick={handleLogout}>Logout</button>
+          </div>
+        </div>
+        {message ? <p className="status-text">{message}</p> : null}
+        <section className="summary-strip motion-rise motion-delay-1">
+          <article className="summary-tile"><span className="summary-label">Managed Tests</span><strong>{tests.length}</strong><p>Parsed and manual tests are stored server-side.</p></article>
+          <article className="summary-tile"><span className="summary-label">Paid Series</span><strong>{commerce.series.length}</strong><p>Admin-set plans support 1, 2, 3, 6, and 12 month validity.</p></article>
+          <article className="summary-tile"><span className="summary-label">Attempts Export</span><strong>{commerce.purchases.length}</strong><p>Student performance can be downloaded as CSV and opened directly in Excel.</p></article>
+        </section>
+        <div className="section-grid admin-grid motion-rise motion-delay-2">
+          <form className="panel panel-inset stack-form" onSubmit={createTest}>
+            <h3>Create Test</h3>
+            <label>Test Title<input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Compiler Design Mock 04" required /></label>
+            <label>Subject<select value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))}>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
+            <label>Duration (minutes)<input type="number" min={15} value={form.durationMinutes} onChange={(event) => setForm((current) => ({ ...current, durationMinutes: Number(event.target.value) }))} required /></label>
+            <label>Submission Mode<select value={form.submissionPolicy} onChange={(event) => setForm((current) => ({ ...current, submissionPolicy: event.target.value as Test["submissionPolicy"] }))}><option value="both">Manual and automatic</option><option value="manual">Manual only</option><option value="automatic">Automatic only</option></select></label>
+            <label>Question Source Type<select value={form.questionSourceType} onChange={(event) => setForm((current) => ({ ...current, questionSourceType: event.target.value }))}><option value="pdf_png">Questions in PDF/PNG</option><option value="folder">Questions in full folder</option><option value="manual">Questions entered manually</option></select></label>
+            <label>Answer Source Type<select value={form.answerSourceType} onChange={(event) => setForm((current) => ({ ...current, answerSourceType: event.target.value }))}><option value="separate">Answers in separate PDF/PNG</option><option value="embedded">Answers in same PDF/PNG</option><option value="other_bundle">Answers in other PDF/PNG bundle</option></select></label>
+            <div className="feature-card compact-stack">
+              <div className="list-item-header">
+                <strong>Year Availability</strong>
+                <button className="ghost-button" type="button" onClick={() => setForm((current) => ({ ...current, availabilityYears: [...YEAR_OPTIONS] }))}>All Years</button>
+              </div>
+              <div className="check-grid">{YEAR_OPTIONS.map((year) => <label className="toggle-card" key={year}><input type="checkbox" checked={form.availabilityYears.includes(year)} onChange={() => toggleAvailabilityYear(year)} /><span>{year}</span></label>)}</div>
+              <p className="field-hint">Choose one or more academic years. Leave all selected to publish the same test for everyone.</p>
+            </div>
+            <label className="toggle-card">
+              <input type="checkbox" checked={form.gateSyllabusOnly} onChange={(event) => setForm((current) => ({ ...current, gateSyllabusOnly: event.target.checked }))} />
+              <span>Restrict this upload to GATE-syllabus questions only</span>
+            </label>
+            <label>Upload Question Assets<input type="file" accept=".pdf,.png,.jpg,.jpeg" multiple onChange={(event) => setQuestionFiles(Array.from(event.target.files ?? []) as FileWithRelativePath[])} /></label>
+            <label>Upload Answer / Hint Assets<input type="file" accept=".pdf,.png,.jpg,.jpeg" multiple onChange={(event) => setAnswerFiles(Array.from(event.target.files ?? []) as FileWithRelativePath[])} /></label>
+            <label>Upload Full Folder<input ref={folderInputRef} type="file" multiple onChange={(event) => setFolderFiles(Array.from(event.target.files ?? []) as FileWithRelativePath[])} /><span className="field-hint">A parent folder with multiple test folders creates many tests in one upload.</span></label>
+            <label>Admin Notes<textarea value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} rows={4} /></label>
+            <button className="primary-button" type="submit" disabled={submitting || form.availabilityYears.length === 0}>{submitting ? "Uploading..." : "Create Test"}</button>
+          </form>
+
+          <div className="panel panel-inset page-stack">
+            <div className="panel-heading compact-heading"><h3>Manual Question Builder</h3><p>Add unlimited MCQ, MSQ, and NAT questions manually when needed.</p></div>
+            <div className="stack-form compact-form">
+              <label>Question Text<textarea value={draft.prompt} onChange={(event) => setDraft((current) => ({ ...current, prompt: event.target.value }))} rows={3} /></label>
+              <label>Topic<input value={draft.topic} onChange={(event) => setDraft((current) => ({ ...current, topic: event.target.value }))} /></label>
+              <div className="two-column">
+                <label>Type<select value={draft.type} onChange={(event) => setDraft((current) => ({ ...current, type: event.target.value as Question["type"] }))}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label>
+                <label>Marks<input type="number" step={0.5} min={1} value={draft.marks} onChange={(event) => setDraft((current) => ({ ...current, marks: Number(event.target.value) }))} /></label>
+              </div>
+              <label>Negative Marks<input type="number" step={0.01} min={0} value={draft.negativeMarks} onChange={(event) => setDraft((current) => ({ ...current, negativeMarks: Number(event.target.value) }))} /></label>
+              <label>Options<textarea value={draft.options} onChange={(event) => setDraft((current) => ({ ...current, options: event.target.value }))} rows={4} placeholder="One option per line" /></label>
+              <label>Correct Answer<input value={draft.answer} onChange={(event) => setDraft((current) => ({ ...current, answer: event.target.value }))} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label>
+              <button className="secondary-button" type="button" onClick={addManualQuestion}>Add Question</button>
+            </div>
+            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No manual questions added yet.</strong><p>Uploaded assets will be parsed automatically first.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p>{question.prompt}</p></div>)}</div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section-grid admin-grid motion-rise motion-delay-3">
+        <article className="panel">
+          <div className="panel-heading compact-heading"><h3>Series Commerce</h3><p>Create chargeable test series, set validity-based pricing, and choose which tests are included.</p></div>
+          <form className="stack-form" onSubmit={createSeriesAction}>
+            <label>Series Title<input value={seriesForm.title} onChange={(event) => setSeriesForm((current) => ({ ...current, title: event.target.value }))} required /></label>
+            <label>Subject<select value={seriesForm.subject} onChange={(event) => setSeriesForm((current) => ({ ...current, subject: event.target.value }))}>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
+            <label>Description<textarea value={seriesForm.description} onChange={(event) => setSeriesForm((current) => ({ ...current, description: event.target.value }))} rows={3} required /></label>
+            <label>Tags<input value={seriesForm.tags} onChange={(event) => setSeriesForm((current) => ({ ...current, tags: event.target.value }))} placeholder="compiler, premium, gate" /></label>
+            <div className="check-grid">{tests.filter((test) => test.questions.length > 0).map((test) => <label className="toggle-card" key={test.id}><input type="checkbox" checked={seriesForm.testIds.includes(test.id)} onChange={() => setSeriesForm((current) => ({ ...current, testIds: current.testIds.includes(test.id) ? current.testIds.filter((item) => item !== test.id) : [...current.testIds, test.id] }))} /><span>{test.title}<small>{test.subject} | {test.questions.length} questions</small></span></label>)}</div>
+            <div className="toggle-row"><label className="toggle-card"><input type="checkbox" checked={seriesForm.allowCoupons} onChange={(event) => setSeriesForm((current) => ({ ...current, allowCoupons: event.target.checked }))} /><span>Allow coupons</span></label><label className="toggle-card"><input type="checkbox" checked={seriesForm.marketplace} onChange={(event) => setSeriesForm((current) => ({ ...current, marketplace: event.target.checked }))} /><span>Marketplace ready</span></label></div>
+            <div className="pricing-grid">{seriesForm.pricePlans.map((plan, index) => <label key={plan.id}>{plan.label}<input type="number" min={0} value={plan.price} onChange={(event) => setSeriesForm((current) => ({ ...current, pricePlans: current.pricePlans.map((item, planIndex) => planIndex === index ? { ...item, price: Number(event.target.value) } : item) }))} /></label>)}</div>
+            <button className="primary-button" type="submit">Create Paid Series</button>
+          </form>
+          <div className="list-stack">{commerce.series.map((series) => <div className="feature-card" key={series.id}><div className="list-item-header"><div><strong>{series.title}</strong><p>{series.subject} | {series.testIds.length} tests | {series.isPublished ? "Published" : "Draft"}</p></div><button className="danger-button" type="button" onClick={() => void deleteSeriesAction(series.id, series.title)}>Delete Series</button></div><div className="badge-row">{series.pricePlans.map((plan) => <span className="chip" key={plan.id}>{plan.label}: Rs {plan.price}</span>)}</div></div>)}</div>
+        </article>
+
+        <article className="panel">
+          <div className="panel-heading compact-heading"><h3>Coupons And Marketplace</h3><p>Generate coupon codes and review contributor listings before publishing them.</p></div>
+          <form className="stack-form" onSubmit={createCouponAction}>
+            <label>Coupon Code<input value={couponForm.code} onChange={(event) => setCouponForm((current) => ({ ...current, code: event.target.value.toUpperCase() }))} required /></label>
+            <div className="two-column"><label>Type<select value={couponForm.type} onChange={(event) => setCouponForm((current) => ({ ...current, type: event.target.value as CouponFormState["type"] }))}><option value="percent">Percent</option><option value="fixed">Fixed Amount</option><option value="waive">Waive Full Price</option></select></label><label>Value<input type="number" min={0} value={couponForm.value} onChange={(event) => setCouponForm((current) => ({ ...current, value: Number(event.target.value) }))} /></label></div>
+            <label>Max Uses<input type="number" min={1} value={couponForm.maxUses} onChange={(event) => setCouponForm((current) => ({ ...current, maxUses: Number(event.target.value) }))} /></label>
+            <label>Expiry Date<input type="date" value={couponForm.expiresAt} onChange={(event) => setCouponForm((current) => ({ ...current, expiresAt: event.target.value }))} /></label>
+            <div className="check-grid">{commerce.series.map((series) => <label className="toggle-card" key={series.id}><input type="checkbox" checked={couponForm.applicableSeriesIds.includes(series.id)} onChange={() => setCouponForm((current) => ({ ...current, applicableSeriesIds: current.applicableSeriesIds.includes(series.id) ? current.applicableSeriesIds.filter((item) => item !== series.id) : [...current.applicableSeriesIds, series.id] }))} /><span>{series.title}</span></label>)}</div>
+            <button className="secondary-button" type="submit">Generate Coupon</button>
+          </form>
+          <div className="list-stack">{commerce.coupons.map((coupon) => <div className="feature-card" key={coupon.id}><strong>{coupon.code}</strong><p>{coupon.type} | Value {coupon.value} | Uses {coupon.usedCount}/{coupon.maxUses}</p></div>)}</div>
+        </article>
+      </section>
+
+      <section className="section-grid admin-grid motion-rise motion-delay-3">
+        <article className="panel">
+          <div className="panel-heading compact-heading"><h3>Contributor Review</h3><p>Approve other educators who want to sell their series on Trinetra.</p></div>
+          <div className="list-stack">{commerce.listings.length === 0 ? <div className="list-item"><strong>No contributor listings yet.</strong><p>Contributors will appear here for admin approval.</p></div> : commerce.listings.map((listing) => <div className="feature-card" key={listing.id}><div className="list-item-header"><div><strong>{listing.seriesTitle}</strong><p>{listing.contributorName} | {listing.revenueSharePercent}% share | {listing.status}</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={() => void reviewListingAction(listing.id, "approved")}>Approve</button><button className="danger-button" type="button" onClick={() => void reviewListingAction(listing.id, "rejected")}>Reject</button></div></div><p>{listing.headline}</p><label>Admin Note<textarea value={listingNotes[listing.id] ?? listing.adminNote ?? ""} onChange={(event) => setListingNotes((current) => ({ ...current, [listing.id]: event.target.value }))} rows={2} /></label></div>)}</div>
+        </article>
+        <article className="panel"><div className="panel-heading compact-heading"><h3>Payments Snapshot</h3><p>Purchased access stays tied to the same email that completed the purchase.</p></div><div className="list-stack">{commerce.purchases.length === 0 ? <div className="list-item"><strong>No purchases yet.</strong><p>Once students buy a series, payment records appear here with validity tracking.</p></div> : commerce.purchases.map((purchase) => <div className="feature-card" key={purchase.id}><strong>{purchase.accessEmail}</strong><p>Series: {commerce.series.find((series) => series.id === purchase.seriesId)?.title ?? purchase.seriesId}</p><p>Base Rs {purchase.basePrice} | Discount Rs {purchase.discountAmount} | Final Rs {purchase.finalPrice}</p></div>)}</div></article>
+      </section>
+
+      <section className="section-grid admin-grid motion-rise motion-delay-3">
+        <article className="panel"><div className="panel-heading compact-heading"><h3>Ingestion Summary</h3><p>Files are stored on the server, then parsed into structured questions where possible.</p></div><div className="list-stack">{renderAssetGroup("Question Assets", previewAssets(questionFiles))}{renderAssetGroup("Answer / Hint Assets", previewAssets(answerFiles))}{renderAssetGroup("Folder Upload", previewAssets(folderFiles))}</div></article>
+        <article className="panel"><div className="panel-heading compact-heading"><h3>Community Snapshot</h3><p>Separate student and contributor accounts can buy, sell, and renew access independently.</p></div><div className="stats-grid"><div className="mini-stat"><strong>{commerce.users.filter((user) => user.role === "student").length}</strong><span>Students</span></div><div className="mini-stat"><strong>{commerce.users.filter((user) => user.role === "contributor").length}</strong><span>Contributors</span></div><div className="mini-stat"><strong>{commerce.coupons.length}</strong><span>Coupons</span></div><div className="mini-stat"><strong>{commerce.enrollments.length}</strong><span>Active access records</span></div></div></article>
+      </section>
+
+      <section className="panel motion-rise motion-delay-3">
+        <div className="panel-heading compact-heading"><h3>Managed Tests</h3><p>Open review mode to verify parser output against the original PDF or PNG.</p></div>
+        <div className="list-stack">{tests.map((test) => {
+          const isReviewing = reviewDraft?.testId === test.id;
+          const reviewAssets = getStoredAssets(test);
+          const activeReviewAsset = isReviewing ? reviewAssets.find((asset) => asset.storedPath === selectedReviewAssetPath) ?? reviewAssets[0] ?? null : null;
+          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{test.parseSummary ? <div className="feature-card"><strong>Question source: {test.parseSummary.source}</strong><p>Parsed questions: {test.parseSummary.parsedQuestionCount} | Answer coverage: {test.parseSummary.answerCoverage}</p>{test.parseSummary.warnings.length ? <p>Warnings: {test.parseSummary.warnings.join(" | ")}</p> : <p>No parser warnings.</p>}</div> : null}<AssetBuckets test={test} />{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Correct</h3><p>Compare uploaded source files with parsed questions before publishing the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="review-workspace"><div className="panel-inset review-document-panel"><div className="panel-heading compact-heading"><h3>Source Documents</h3></div>{reviewAssets.length ? <><div className="asset-selector-list">{reviewAssets.map((asset) => { const isSelected = asset.storedPath === activeReviewAsset?.storedPath; return <button className={`asset-selector ${isSelected ? "active" : ""}`} key={`${test.id}-${asset.storedPath ?? asset.name}`} type="button" onClick={() => setSelectedReviewAssetPath(asset.storedPath ?? null)}><strong>{asset.name}</strong><span>{asset.detectedRole}{asset.extractionStatus ? ` | ${asset.extractionStatus}` : ""}</span></button>; })}</div><div className="asset-viewer-shell">{renderReviewAsset(activeReviewAsset)}</div></> : <div className="feature-card"><strong>No stored source documents.</strong><p>This test can still be reviewed, but there are no uploaded source assets to compare against.</p></div>}</div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div></div> : null}</div>;
+        })}</div>
+      </section>
+    </div>
+  );
+}
+
+function AssetBuckets({ test }: { test: Test }) {
+  const groups = [
+    { title: "Question Assets", assets: test.assetSummary.questionFiles },
+    { title: "Answer / Hint Assets", assets: test.assetSummary.answerFiles },
+    { title: "Folder Upload", assets: test.assetSummary.folderFiles }
+  ];
+
+  return <div className="list-stack">{groups.map((group) => group.assets.length ? <div className="feature-card" key={`${test.id}-${group.title}`}><strong>{group.title}</strong><div className="list-stack compact-stack">{group.assets.map((asset) => <div className="review-card" key={`${test.id}-${group.title}-${asset.name}-${asset.storedPath ?? ""}`}><strong>{asset.name}</strong><p>Role: {asset.detectedRole}{asset.confidence ? ` | Confidence ${asset.confidence}` : ""}{asset.detectionMethod ? ` | ${asset.detectionMethod}` : ""}</p>{asset.storedPath ? <p>Stored path: {asset.storedPath}</p> : null}{asset.extractedTextPreview ? <p>Preview: {asset.extractedTextPreview}</p> : null}{asset.extractionStatus ? <p>Status: {asset.extractionStatus}</p> : null}{asset.extractionError ? <p>Extraction issue: {asset.extractionError}</p> : null}</div>)}</div></div> : null)}</div>;
+}
+
+function previewAssets(files: FileWithRelativePath[]): UploadedAsset[] {
+  return files.map((file) => ({ name: file.name, relativePath: file.webkitRelativePath || undefined, detectedRole: detectAssetRole(file.name), detectionMethod: "filename", confidence: 0.35, extractionStatus: "pending" }));
+}
+
+function renderAssetGroup(title: string, assets: UploadedAsset[]) {
+  if (assets.length === 0) {
+    return <div className="list-item" key={title}><strong>{title}</strong><p>No files selected in this bucket.</p></div>;
+  }
+
+  return <div className="list-item" key={title}><strong>{title}</strong>{assets.map((asset) => <div className="feature-card" key={`${title}-${asset.name}-${asset.relativePath ?? ""}`}><strong>{asset.name}</strong><p>Detected role: {asset.detectedRole}{asset.relativePath ? ` | ${asset.relativePath}` : ""}</p></div>)}</div>;
+}
+
+function detectAssetRole(fileName: string): UploadedAsset["detectedRole"] {
+  const name = fileName.toLowerCase();
+  if (name.includes("answer") || name.includes("key") || name.includes("ans")) {
+    return "answer-key";
+  }
+  if (name.includes("hint") || name.includes("solution") || name.includes("explanation")) {
+    return "hint-solution";
+  }
+  if (name.includes("question") || name.includes("paper") || name.includes("test") || name.includes("mock")) {
+    return "question-paper";
+  }
+  if (name.includes("folder")) {
+    return "question-folder";
+  }
+  return "unclassified";
+}
+
+function toReviewQuestionDraft(question: Question): ReviewQuestionDraft {
+  return { id: question.id, prompt: question.prompt, topic: question.topic, type: question.type, marks: question.marks, negativeMarks: question.negativeMarks, optionsText: question.options?.join("\n") ?? "", answerText: Array.isArray(question.answer) ? question.answer.join(",") : question.answer };
+}
+
+function fromReviewQuestionDraft(question: ReviewQuestionDraft): Question {
+  const options = question.optionsText.split("\n").map((item) => item.trim()).filter(Boolean);
+  const normalizedAnswer = question.type === "MSQ" ? question.answerText.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean) : question.type === "NAT" ? question.answerText.trim() : question.answerText.trim().toUpperCase();
+  return { id: question.id, prompt: question.prompt.trim(), topic: question.topic.trim(), type: question.type, marks: Number(question.marks), negativeMarks: question.type === "MCQ" ? Number(question.negativeMarks) : 0, options: question.type === "NAT" ? undefined : options, answer: normalizedAnswer };
+}
+
+function createEmptyReviewQuestion(): ReviewQuestionDraft {
+  return { id: `review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, prompt: "", topic: "", type: "MCQ", marks: 2, negativeMarks: 0.67, optionsText: "", answerText: "" };
+}
+
+function getStoredAssets(test: Test) {
+  return [...test.assetSummary.questionFiles, ...test.assetSummary.answerFiles, ...test.assetSummary.folderFiles].filter((asset) => Boolean(asset.storedPath));
+}
+
+function renderReviewAsset(asset: UploadedAsset | null) {
+  if (!asset?.storedPath) {
+    return <div className="feature-card"><strong>Select a document.</strong><p>Choose an uploaded PDF or image to compare it with the parsed questions.</p></div>;
+  }
+
+  const viewerKind = getViewerKind(asset);
+  const src = `/api/admin/assets/view?path=${encodeURIComponent(asset.storedPath)}`;
+  return <div className="asset-viewer-card"><div className="feature-card compact-stack"><strong>{asset.name}</strong><p>Role: {asset.detectedRole}{asset.detectionMethod ? ` | ${asset.detectionMethod}` : ""}{asset.confidence ? ` | Confidence ${asset.confidence}` : ""}</p>{asset.extractedTextPreview ? <p>Preview: {asset.extractedTextPreview}</p> : null}</div><div className="asset-viewer">{viewerKind === "pdf" ? <iframe className="asset-frame" src={src} title={asset.name} /> : null}{viewerKind === "image" ? <img className="asset-image" src={src} alt={asset.name} /> : null}{viewerKind === "other" ? <div className="feature-card"><strong>Preview unavailable.</strong><a className="secondary-button" href={src} target="_blank" rel="noreferrer">Open Asset</a></div> : null}</div></div>;
+}
+
+function getViewerKind(asset: UploadedAsset) {
+  const extension = asset.name.split(".").pop()?.toLowerCase();
+  if (extension === "pdf") {
+    return "pdf";
+  }
+  if (["png", "jpg", "jpeg", "gif", "webp"].includes(extension ?? "")) {
+    return "image";
+  }
+  return "other";
+}

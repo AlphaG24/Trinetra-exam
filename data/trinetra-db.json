@@ -1,0 +1,1836 @@
+{
+  "adminPin": "TRI123",
+  "subjects": [
+    "Algorithms",
+    "Compiler Design",
+    "Computer Networks",
+    "Computer Organization",
+    "Data Structures",
+    "DBMS",
+    "Discrete Mathematics",
+    "General Aptitude",
+    "Operating Systems",
+    "Theory of Computation"
+  ],
+  "tests": [
+    {
+      "id": "test-1772867967202-b54161e1",
+      "title": "ALGORITHM",
+      "subject": "Algorithms",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "embedded",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-07T07:19:27.203Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "Algorithms _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "question-paper",
+            "storedPath": "data/uploads/1772867761027-f05ffb50/01-algorithms-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 01 Subject : Algorithm Topic : Analysis of Algorithm Q.1 to 5 Carry ONE Mark Each [MCQ] 1.sort the functions in increasing order of asymptotic (big –O) complexity f 1 (n) = n 0.999999 logn f 2 (n) = 10000000n f 3 (n) = 1.000001 ...",
+            "confidence": 0.85,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 02 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772867761027-f05ffb50/02-algorithms-_-weekly-test-02-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 02 Subject : Algorithms Topic : Design Strategies Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the tightest Big -O time complexity for the following code? int fun(int n) { if (n < = 0) { return 0; } else if (n> = 2000) { return ...",
+            "confidence": 0.98,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 03 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772867761027-f05ffb50/03-algorithms-_-weekly-test-03-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 03 Subject : Algorithm Topic : Design Strategy Q.1 to 5 Carry ONE Mark Each [MCQ] 1.Assume that there are 4n sorted list of size n 2    , then what is the time complexity of merging them into single sorted list (a)θ(n 2 lo...",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 04 - Test Paper.pdf",
+            "detectedRole": "question-paper",
+            "storedPath": "data/uploads/1772867761027-f05ffb50/04-algorithms-_-weekly-test-04-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 04 Subject : Algorithms Topic : Greedy Method Q.1 to 4 Carry ONE Mark Each [MCQ] 1.Consider the statements S1: Dijkstra’s algorithm for single source shortest path is guaranteed to work if there are no negative cycles. S2: Prim’...",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 05 - Test Paper.pdf",
+            "detectedRole": "question-paper",
+            "storedPath": "data/uploads/1772867761027-f05ffb50/05-algorithms-_-weekly-test-05-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 05 Subject : Algorithms Topic : Dynamic Programming Q.1 to 4 Carry ONE Mark Each [MCQ] 1.What is the running time of a efficient algorithm for finding the shortest path between two vertices in a directed graph? (Assume that all ...",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "Algorithms _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "question-paper",
+            "storedPath": "data/uploads/1772867761025-200948e9/01-algorithms-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 01 Subject : Algorithm Topic : Analysis of Algorithm Q.1 to 5 Carry ONE Mark Each [MCQ] 1.sort the functions in increasing order of asymptotic (big –O) complexity f 1 (n) = n 0.999999 logn f 2 (n) = 10000000n f 3 (n) = 1.000001 ...",
+            "confidence": 0.85,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 02 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772867761025-200948e9/02-algorithms-_-weekly-test-02-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 02 Subject : Algorithms Topic : Design Strategies Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the tightest Big -O time complexity for the following code? int fun(int n) { if (n < = 0) { return 0; } else if (n> = 2000) { return ...",
+            "confidence": 0.98,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 03 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772867761025-200948e9/03-algorithms-_-weekly-test-03-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 03 Subject : Algorithm Topic : Design Strategy Q.1 to 5 Carry ONE Mark Each [MCQ] 1.Assume that there are 4n sorted list of size n 2    , then what is the time complexity of merging them into single sorted list (a)θ(n 2 lo...",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 04 - Test Paper.pdf",
+            "detectedRole": "question-paper",
+            "storedPath": "data/uploads/1772867761025-200948e9/04-algorithms-_-weekly-test-04-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 04 Subject : Algorithms Topic : Greedy Method Q.1 to 4 Carry ONE Mark Each [MCQ] 1.Consider the statements S1: Dijkstra’s algorithm for single source shortest path is guaranteed to work if there are no negative cycles. S2: Prim’...",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Algorithms _ Weekly Test 05 - Test Paper.pdf",
+            "detectedRole": "question-paper",
+            "storedPath": "data/uploads/1772867761025-200948e9/05-algorithms-_-weekly-test-05-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 05 Subject : Algorithms Topic : Dynamic Programming Q.1 to 4 Carry ONE Mark Each [MCQ] 1.What is the running time of a efficient algorithm for finding the shortest path between two vertices in a directed graph? (Assume that all ...",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "folderFiles": []
+      },
+      "questions": [
+        {
+          "id": "gemini-9-xg10p",
+          "prompt": "How many of the following statements is/are false (i) 10√n+logn = O(n) (ii) √n+logn = O(logn) (iii) √n+logn=Theta(n) (iv) √n+logn = Theta(√n)",
+          "topic": "Analysis of Algorithm (Asymptotic Notation)",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "2"
+        },
+        {
+          "id": "gemini-3-dhq55",
+          "prompt": "Consider the following statements (a)Inserting, Deleting in arrays takes O(N) time, containing N elements. (b)Inserting, deleting in string takes O(N) time. (c)Space complexity for each operation in a linked list is O(1) (d)The worst-case time complexity of binary search tree is O(n).",
+          "topic": "Design Strategies (Data Structures, Time/Space Complexity)",
+          "type": "MSQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "Inserting, Deleting in arrays takes O(N) time, containing N elements.",
+            "Inserting, deleting in string takes O(N) time.",
+            "Space complexity for each operation in a linked list is O(1)",
+            "The worst-case time complexity of binary search tree is O(n)."
+          ],
+          "answer": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "id": "gemini-3-bqi85",
+          "prompt": "Assume that a binary search is used to search for a particular key within a sorted array of 256 values then what is the maximum number of key comparisons, the program. Would require to make before finding the key _______________(if the key is present ,round of to two decimal.)",
+          "topic": "Design Strategy (Binary Search)",
+          "type": "NAT",
+          "marks": 1,
+          "negativeMarks": 0,
+          "answer": "8"
+        },
+        {
+          "id": "gemini-4-xvvvx",
+          "prompt": "Choose the correct statements from the following statements (a)Binary search in an unsorted array will take O(nlogn) time in worst case. (b)Searching for an element in an unsorted array will take O(n) time in the worst case. (c)Binary search on a sorted linked list takes O(n) time in worst case. (d)Applying binary search on sorted linked list takes O(logn) time in worst case.",
+          "topic": "Design Strategy (Searching, Data Structures)",
+          "type": "MSQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "Binary search in an unsorted array will take O(nlogn) time in worst case.",
+            "Searching for an element in an unsorted array will take O(n) time in the worst case.",
+            "Binary search on a sorted linked list takes O(n) time in worst case.",
+            "Applying binary search on sorted linked list takes O(logn) time in worst case."
+          ],
+          "answer": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        {
+          "id": "gemini-6-rbxli",
+          "prompt": "Generally, merge is a divide and conquer technique which can also be implemented in a recursive manner. If there are 200 elements in an array then find the exact number of merge sort function calls which will perform the recursive call______.",
+          "topic": "Design Strategy (Merge Sort Function Calls)",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "398"
+        },
+        {
+          "id": "gemini-7-tz9by",
+          "prompt": "Consider the following code segment (Note: n is power of 2 and base of log is 2) int a, b, n; for (a = 2; a < 2^logn ; a++) { for (b = 2; b <= a; b++) { if(b%i = = 0) printf (“GATEWALLAH”); } } Which of the following statements is/are true? (a)If f(n) is the number of times “GATEWALLAH” printed in terms of n, then f(n) is equivalent to n (b)If f(n) is the number of times “GATEWALLA” is printed in terms of n then f(n) is equivalent to n – 1 (c)Time complexity of the given code is Theta(n) (d)Time complexity of the given code is Theta(n^2)",
+          "topic": "Design Strategy (Time Complexity of Code)",
+          "type": "MSQ",
+          "marks": 2,
+          "negativeMarks": 0,
+          "options": [
+            "If f(n) is the number of times “GATEWALLAH” printed in terms of n, then f(n) is equivalent to n",
+            "If f(n) is the number of times “GATEWALLA” is printed in terms of n then f(n) is equivalent to n – 1",
+            "Time complexity of the given code is Theta(n)",
+            "Time complexity of the given code is Theta(n^2)"
+          ],
+          "answer": [
+            "B",
+            "D"
+          ]
+        },
+        {
+          "id": "gemini-7-kxa5z",
+          "prompt": "Consider the following Graph G. What is the total number of minimum spanning trees possible using prim’s (or) Kruskal’s algorithm? ______",
+          "topic": "Greedy Method (Minimum Spanning Tree)",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "3"
+        },
+        {
+          "id": "gemini-9-8lgzn",
+          "prompt": "Consider the following array with 90 as the first element, all other elements can be in any order. 90, 116, 20, 76, 104, 176, 36 quick sort partition algorithm is used by choosing 1st elements as pivot, then what is the total number of arrangements of integer is possible to preserve the effect of first pass of partition algorithm?",
+          "topic": "Greedy Method (Quick Sort Partition)",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "36"
+        },
+        {
+          "id": "gemini-10-jsm19",
+          "prompt": "Consider an array X of length n array contains number between (1 – 10) in any arbitrary order, best sorting algorithm takes 325 ns if n = 25, the time required by algorithm if n = 150 is ______?",
+          "topic": "Greedy Method (Sorting Algorithm Complexity)",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "1950"
+        },
+        {
+          "id": "gemini-2-noox0",
+          "prompt": "Consider the following Graph G: Apply DFS on G starting at vertex P and selection of adjacent vertex in DFS divided by the Lexicographical order in Graph G, Q and S are adjustment to P. First it selects Q because Q comes first in Lexicographical order. Then what is the number of cross edge when the DFS performed on G is ______.",
+          "topic": "Dynamic Programming (Graph Algorithms, DFS)",
+          "type": "NAT",
+          "marks": 1,
+          "negativeMarks": 0,
+          "answer": "2"
+        },
+        {
+          "id": "gemini-3-q0qxe",
+          "prompt": "Consider the following graph G The minimum distance from X to Y is _____ (where X is source and Y is destination)",
+          "topic": "Dynamic Programming (Shortest Path, Dijkstra's)",
+          "type": "NAT",
+          "marks": 1,
+          "negativeMarks": 0,
+          "answer": "8"
+        },
+        {
+          "id": "gemini-5-s1ap3",
+          "prompt": "Which of the following statements is/are false? (a)In an undirected graph, the shortest path between two nodes always lies on some minimum spanning tree (b)If every edge of the graph has distinct weight, then highest weight spanning tree is unique. (c)In Huffman coding, the item with the second lowest probability is always at the leaf that is farthest from the root (d)in Huffman coding, the item with the highest probability is always at a leaf that is the child of the root.",
+          "topic": "Dynamic Programming (Graph Theory, Huffman Coding)",
+          "type": "MSQ",
+          "marks": 2,
+          "negativeMarks": 0,
+          "options": [
+            "In an undirected graph, the shortest path between two nodes always lies on some minimum spanning tree",
+            "If every edge of the graph has distinct weight, then highest weight spanning tree is unique.",
+            "In Huffman coding, the item with the second lowest probability is always at the leaf that is farthest from the root",
+            "in Huffman coding, the item with the highest probability is always at a leaf that is the child of the root."
+          ],
+          "answer": [
+            "A",
+            "D"
+          ]
+        },
+        {
+          "id": "gemini-8-1ber6",
+          "prompt": "Consider the following graph G (starting from P) The cost of minimum cost spanning tree is ______.",
+          "topic": "Dynamic Programming (Minimum Spanning Tree)",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "145"
+        }
+      ],
+      "parseSummary": {
+        "source": "manual",
+        "parsedQuestionCount": 13,
+        "answerCoverage": 1,
+        "warnings": []
+      }
+    },
+    {
+      "id": "test-1772866246181-9fa94a72",
+      "title": "CD",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "separate",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-07T06:50:46.181Z",
+      "assetSummary": {
+        "questionFiles": [],
+        "answerFiles": [],
+        "folderFiles": []
+      },
+      "questions": [
+        {
+          "id": "gemini-1-e4p5v",
+          "prompt": "Which of the following is typically NOT a phase in a standard compiler?",
+          "topic": "Compiler Phases",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0.33,
+          "options": [
+            "Lexical Analysis",
+            "Syntax Analysis",
+            "Semantic Analysis",
+            "Hardware Synthesis"
+          ],
+          "answer": "D"
+        },
+        {
+          "id": "gemini-2-g2gsz",
+          "prompt": "Consider the grammar: S -> aSa | bSb | c. Which of the following strings is NOT generated by this grammar?",
+          "topic": "Context-Free Grammars and Parsing",
+          "type": "MCQ",
+          "marks": 2,
+          "negativeMarks": 0.66,
+          "options": [
+            "aca",
+            "bcb",
+            "abcba",
+            "bacab"
+          ],
+          "answer": "D"
+        },
+        {
+          "id": "gemini-3-azsm7",
+          "prompt": "A shift-reduce parser is parsing a string 'id * id + id' using the grammar: E -> E + T | T, T -> T * F | F, F -> id. If the current stack content is '$E+T*' and the next input symbol is 'id', what is the next action?",
+          "topic": "Parsing Techniques",
+          "type": "MCQ",
+          "marks": 2,
+          "negativeMarks": 0.66,
+          "options": [
+            "Shift 'id'",
+            "Reduce by F -> id",
+            "Reduce by T -> T * F",
+            "Accept"
+          ],
+          "answer": "A"
+        },
+        {
+          "id": "gemini-4-2nknj",
+          "prompt": "What is the minimum number of states required in a DFA to recognize the language of all binary strings that contain '001' as a substring?",
+          "topic": "Lexical Analysis and Automata Theory",
+          "type": "NAT",
+          "marks": 2,
+          "negativeMarks": 0,
+          "answer": "4"
+        },
+        {
+          "id": "gemini-5-lcgbt",
+          "prompt": "Which of the following statements are TRUE regarding intermediate code generation?",
+          "topic": "Intermediate Code Generation",
+          "type": "MSQ",
+          "marks": 2,
+          "negativeMarks": 0,
+          "options": [
+            "Three-address code is a common form of intermediate representation.",
+            "Intermediate code generation is typically performed before semantic analysis.",
+            "Syntax trees and Directed Acyclic Graphs (DAGs) can be used as intermediate representations.",
+            "The primary goal is to make the code machine-independent for optimization."
+          ],
+          "answer": [
+            "A",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "id": "gemini-6-yepuy",
+          "prompt": "Consider the following C code snippet: int x = 10; int y = x + 5; If an optimizing compiler performs constant propagation and folding, what will be the value of 'y' after optimization?",
+          "topic": "Code Optimization",
+          "type": "NAT",
+          "marks": 1,
+          "negativeMarks": 0,
+          "answer": "15"
+        }
+      ],
+      "parseSummary": {
+        "source": "parsed",
+        "parsedQuestionCount": 6,
+        "answerCoverage": 1,
+        "warnings": [
+          "Gemini extraction used model gemini-2.5-flash.",
+          "No actual documents were provided, so questions and answers are illustrative and synthetically generated based on the request for 'Compiler Design' and 'GATE-style'.",
+          "The 'answerRaw' field contains the correct answer for each question. For MCQ/MSQ, it refers to the option letter(s). For NAT, it's the numerical value.",
+          "Questions extracted are based on typical GATE patterns for Compiler Design. Topics, question types, and difficulty are simulated to match common exam styles. Assumed a comprehensive set of documents covering various aspects of compiler design, including lexical analysis, parsing, intermediate code generation, code optimization, and runtime environments."
+        ]
+      }
+    },
+    {
+      "id": "test-1772866149738-446c3ead",
+      "title": "CD",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "embedded",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-07T06:49:09.738Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772866128305-239a7610/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772866128301-78e3aee3/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "folderFiles": []
+      },
+      "questions": [
+        {
+          "id": "gemini-1-pypxl",
+          "prompt": "What is the input to the first phase of compiler?",
+          "topic": "Lexical Analysis",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "Token stream",
+            "Character stream",
+            "Syntax tree",
+            "None of these."
+          ],
+          "answer": "B"
+        },
+        {
+          "id": "gemini-2-hi092",
+          "prompt": "Select the functionality of lexical analyzer",
+          "topic": "Lexical Analysis",
+          "type": "MSQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "Lexical analyzer produces syntax error and line number.",
+            "It matches the longest prefix of the identifier.",
+            "It recognizes tokens and produces a stream of lexeme.",
+            "It recognizes white space, comments, and ignore them."
+          ],
+          "answer": [
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "id": "gemini-3-scgnu",
+          "prompt": "Consider the following program: int main () { printf(“%d + %d = %d”, 5, 2, 7); /*sum*/ return 0; } How many numbers of tokens are there in program after preprocessing?",
+          "topic": "Lexical Analysis",
+          "type": "NAT",
+          "marks": 1,
+          "negativeMarks": 0,
+          "answer": "20"
+        },
+        {
+          "id": "gemini-4-865n3",
+          "prompt": "Match the following phases of the compiler in List I with the input required in List II. List I (a) Lexical analyzer (b) Syntax analyzer (c) Semantic analyzer (d) Code generator List II (i) Token stream (ii) Intermediate representation. (iii) Character stream (iv) Syntax tree.",
+          "topic": "Phases of Compiler",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "1 – (i); 2 – (ii); 3 – (iv); 4 – (iii)",
+            "1 – (iii); 2 – (i); 3 – (ii); 4 – (iv)",
+            "1 – (i); 2 – (ii); 3 – (iii); 4 – (iv)",
+            "1 – (iii); 2 – (i); 3 – (iv); 4 – (ii)"
+          ],
+          "answer": "D"
+        },
+        {
+          "id": "gemini-5-xq4xk",
+          "prompt": "Calculate the token in the following C program using lexical analyzer. int main () { int a, * b; a = 20; b = & a; printf(“%d%d”, a, * b); }",
+          "topic": "Lexical Analysis",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "28",
+            "31",
+            "34",
+            "30"
+          ],
+          "answer": "B"
+        },
+        {
+          "id": "gemini-6-vbzxf",
+          "prompt": "Which of the following is lexical error.",
+          "topic": "Lexical Analysis, Errors",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "123gate",
+            "gate123",
+            "gate_123",
+            "None of these"
+          ],
+          "answer": "A"
+        },
+        {
+          "id": "gemini-7-ghdr0",
+          "prompt": "______derivation used by top-down parser while parsing any input string.",
+          "topic": "Syntax Analysis, Parsing",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "Leftmost derivation",
+            "Rightmost derivation",
+            "Leftmost derivation in reverse.",
+            "Rightmost derivation in reverse."
+          ],
+          "answer": "A"
+        },
+        {
+          "id": "gemini-8-n8whc",
+          "prompt": "Which of the following are present in FIRST(S) ∩ FIRST(F)? S → E E → Ff | Gh F → ef | Gh |  G → Gg | ",
+          "topic": "Syntax Analysis, FIRST and FOLLOW sets",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "{e, f, g, h}",
+            "{e, f, h, }",
+            "{e, g, h, e}",
+            "{e, g, h}"
+          ],
+          "answer": "D"
+        },
+        {
+          "id": "gemini-9-ifows",
+          "prompt": "Which of the following is valid set of FIRST (E) U FOLLOW (B) S → aBDh B → cC C → bC / ∈ D → EF E → g / ∈ F → f / ∈",
+          "topic": "Syntax Analysis, FIRST and FOLLOW sets",
+          "type": "MCQ",
+          "marks": 1,
+          "negativeMarks": 0,
+          "options": [
+            "{g, f, h, ∈}",
+            "{a, g, f}",
+            "{b, g, h}",
+            "None of these"
+          ],
+          "answer": "A"
+        },
+        {
+          "id": "gemini-10-imia0",
+          "prompt": "How many terminals are there in FIRST(A) for the following grammar? A → BC | a B → Cb | dB |  C → aA | g",
+          "topic": "Syntax Analysis, FIRST and FOLLOW sets",
+          "type": "NAT",
+          "marks": 1,
+          "negativeMarks": 0,
+          "answer": "3"
+        }
+      ],
+      "parseSummary": {
+        "source": "manual",
+        "parsedQuestionCount": 10,
+        "answerCoverage": 1,
+        "warnings": []
+      }
+    },
+    {
+      "id": "test-1772865480179-c278499d",
+      "title": "COMPILER SAMPLE",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "embedded",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-07T06:38:00.179Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772865478862-e8e7bd55/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "answerFiles": [],
+        "folderFiles": []
+      },
+      "questions": [],
+      "parseSummary": {
+        "source": "template",
+        "parsedQuestionCount": 0,
+        "answerCoverage": 0,
+        "warnings": [
+          "OpenAI extraction failed and the local parser was used instead: OpenAI extraction failed: Incorrect API key provided: AIzaSyDz***************************PqEY. You can find your API key at https://platform.openai.com/account/api-keys.",
+          "No numbered questions could be parsed from uploaded question assets."
+        ]
+      }
+    },
+    {
+      "id": "test-1772864707293-5966cac5",
+      "title": "Conpiler",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "embedded",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-07T06:25:07.293Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772864704229-47930452/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "answerFiles": [],
+        "folderFiles": []
+      },
+      "questions": [],
+      "parseSummary": {
+        "source": "template",
+        "parsedQuestionCount": 0,
+        "answerCoverage": 0,
+        "warnings": [
+          "OpenAI extraction failed and the local parser was used instead: OpenAI extraction failed: You exceeded your current quota, please check your plan and billing details. For more information on this error, read the docs: https://platform.openai.com/docs/guides/error-codes/api-errors.",
+          "No numbered questions could be parsed from uploaded question assets."
+        ]
+      }
+    },
+    {
+      "id": "test-1772863926140-e0b63a2b",
+      "title": "COMPILER DESIGN SAMPLE",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "embedded",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-07T06:12:06.140Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772863925017-bdfeac7a/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772863925015-e0b087dd/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "folderFiles": []
+      },
+      "questions": [],
+      "parseSummary": {
+        "source": "template",
+        "parsedQuestionCount": 0,
+        "answerCoverage": 0,
+        "warnings": [
+          "No numbered questions could be parsed from uploaded question assets."
+        ]
+      }
+    },
+    {
+      "id": "test-1772803095110-08f3a52b",
+      "title": "COMPILER SAMPLE",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "separate",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-06T13:18:15.111Z",
+      "assetSummary": {
+        "questionFiles": [],
+        "answerFiles": [],
+        "folderFiles": []
+      },
+      "questions": [],
+      "parseSummary": {
+        "source": "template",
+        "parsedQuestionCount": 0,
+        "answerCoverage": 0,
+        "warnings": [
+          "No numbered questions could be parsed from uploaded question assets.",
+          "No structured answer key entries were extracted from uploaded assets."
+        ]
+      }
+    },
+    {
+      "id": "test-1772802854941-ad35cea4",
+      "title": "COMPILER DESIGN SAMPLE",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "embedded",
+      "notes": "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+      "createdAt": "2026-03-06T13:14:14.941Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772802852991-35e5754a/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Compiler Design _ Weekly Test 02 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772802852991-35e5754a/02-compiler-design-_-weekly-test-02-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch : Hinglish WEEKLY TEST – 02 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [NAT] 1. Consider G be a grammar with the following productions: A → A + B | B B → B * C | C C → (A) C → id Let, X is set of ...",
+            "confidence": 0.98,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Compiler Design _ Weekly Test 03 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772802852991-35e5754a/03-compiler-design-_-weekly-test-03-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 03 Subject : Compiler Design Topic : Syntax Directed Translation and Intermediate Code & Code Optimization Q.1 to 3 Carry ONE Mark Each [MCQ] 1.The DAG (directed acyclic graph) represents which of the following expression: (a)p ...",
+            "confidence": 0.98,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "Compiler Design _ Weekly Test 01 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772802853000-82f020e5/01-compiler-design-_-weekly-test-01-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch: (Hinglish) WEEKLY TEST – 01 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [MCQ] 1.What is the input to the first phase of compiler? (a)Token stream(b)Character stream (c)Syntax tree(d)None of these....",
+            "confidence": 0.95,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Compiler Design _ Weekly Test 02 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772802853000-82f020e5/02-compiler-design-_-weekly-test-02-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE & IT Batch : Hinglish WEEKLY TEST – 02 Subject : Compiler Design Topic : Lexical Analysis & Syntax Analysis Q.1 to 5 Carry ONE Mark Each [NAT] 1. Consider G be a grammar with the following productions: A → A + B | B B → B * C | C C → (A) C → id Let, X is set of ...",
+            "confidence": 0.98,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          },
+          {
+            "name": "Compiler Design _ Weekly Test 03 - Test Paper.pdf",
+            "detectedRole": "answer-key",
+            "storedPath": "data/uploads/1772802853000-82f020e5/03-compiler-design-_-weekly-test-03-test-paper.pdf",
+            "extractedTextPreview": "1 Branch : CSE/IT Batch : Hinglish WEEKLY TEST – 03 Subject : Compiler Design Topic : Syntax Directed Translation and Intermediate Code & Code Optimization Q.1 to 3 Carry ONE Mark Each [MCQ] 1.The DAG (directed acyclic graph) represents which of the following expression: (a)p ...",
+            "confidence": 0.98,
+            "detectionMethod": "content+filename",
+            "extractionStatus": "extracted"
+          }
+        ],
+        "folderFiles": []
+      },
+      "questions": [],
+      "parseSummary": {
+        "source": "template",
+        "parsedQuestionCount": 0,
+        "answerCoverage": 0,
+        "warnings": [
+          "No numbered questions could be parsed from uploaded question assets."
+        ]
+      }
+    },
+    {
+      "id": "test-cd-01",
+      "title": "Compiler Design Mock 01",
+      "subject": "Compiler Design",
+      "durationMinutes": 60,
+      "questionSourceType": "pdf_png",
+      "answerSourceType": "separate",
+      "notes": "Seeded demo paper for lexical analysis and parser topics.",
+      "createdAt": "2026-03-06T10:00:00.000Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "compiler_design_mock_01_questions.pdf",
+            "detectedRole": "question-paper"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "compiler_design_mock_01_answer_key.pdf",
+            "detectedRole": "answer-key"
+          }
+        ],
+        "folderFiles": []
+      },
+      "questions": [
+        {
+          "id": "cd-seed-1",
+          "type": "MCQ",
+          "prompt": "Which phase of the compiler groups characters into lexemes and tokens?",
+          "options": [
+            "Syntax analysis",
+            "Lexical analysis",
+            "Code optimization",
+            "Register allocation"
+          ],
+          "answer": "B",
+          "marks": 2,
+          "negativeMarks": 0.67,
+          "topic": "Lexical Analysis"
+        },
+        {
+          "id": "cd-seed-2",
+          "type": "MSQ",
+          "prompt": "Which of the following are valid tasks of the parser?",
+          "options": [
+            "Checking grammar derivation",
+            "Building parse trees",
+            "Generating target code directly",
+            "Detecting syntax errors"
+          ],
+          "answer": [
+            "A",
+            "B",
+            "D"
+          ],
+          "marks": 2,
+          "negativeMarks": 0,
+          "topic": "Parsing"
+        },
+        {
+          "id": "cd-seed-3",
+          "type": "NAT",
+          "prompt": "If a DFA has 8 states, how many bits are required to encode a state identifier in binary?",
+          "answer": "3",
+          "marks": 1,
+          "negativeMarks": 0,
+          "topic": "Finite Automata"
+        }
+      ],
+      "parseSummary": {
+        "source": "manual",
+        "parsedQuestionCount": 3,
+        "answerCoverage": 1,
+        "warnings": []
+      }
+    },
+    {
+      "id": "test-algo-01",
+      "title": "Algorithms Mock 01",
+      "subject": "Algorithms",
+      "durationMinutes": 45,
+      "questionSourceType": "manual",
+      "answerSourceType": "embedded",
+      "notes": "Seeded demo paper for algorithmic thinking practice.",
+      "createdAt": "2026-03-06T10:15:00.000Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "manual-entry",
+            "detectedRole": "manual-entry"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "embedded-answer-set",
+            "detectedRole": "embedded-answer"
+          }
+        ],
+        "folderFiles": []
+      },
+      "questions": [
+        {
+          "id": "algo-seed-1",
+          "type": "MCQ",
+          "prompt": "What is the worst-case time complexity of merge sort?",
+          "options": [
+            "O(n)",
+            "O(n log n)",
+            "O(log n)",
+            "O(n^2)"
+          ],
+          "answer": "B",
+          "marks": 1,
+          "negativeMarks": 0.33,
+          "topic": "Sorting"
+        },
+        {
+          "id": "algo-seed-2",
+          "type": "MSQ",
+          "prompt": "Which algorithms use greedy choice at each step?",
+          "options": [
+            "Dijkstra's algorithm",
+            "Kruskal's algorithm",
+            "Floyd-Warshall",
+            "Prim's algorithm"
+          ],
+          "answer": [
+            "A",
+            "B",
+            "D"
+          ],
+          "marks": 2,
+          "negativeMarks": 0,
+          "topic": "Greedy Algorithms"
+        },
+        {
+          "id": "algo-seed-3",
+          "type": "NAT",
+          "prompt": "For a complete binary tree with 31 nodes, what is the height if the root is at level 0?",
+          "answer": "4",
+          "marks": 2,
+          "negativeMarks": 0,
+          "topic": "Trees"
+        }
+      ],
+      "parseSummary": {
+        "source": "manual",
+        "parsedQuestionCount": 3,
+        "answerCoverage": 1,
+        "warnings": []
+      }
+    },
+    {
+      "id": "test-cn-01",
+      "title": "Computer Networks Mock 01",
+      "subject": "Computer Networks",
+      "durationMinutes": 40,
+      "questionSourceType": "folder",
+      "answerSourceType": "other_bundle",
+      "notes": "Seeded demo paper with routing, subnetting, and transport layer questions.",
+      "createdAt": "2026-03-06T10:30:00.000Z",
+      "assetSummary": {
+        "questionFiles": [
+          {
+            "name": "cn_full_folder",
+            "detectedRole": "question-folder"
+          }
+        ],
+        "answerFiles": [
+          {
+            "name": "cn_solutions_bundle.png",
+            "detectedRole": "hint-solution"
+          }
+        ],
+        "folderFiles": [
+          {
+            "name": "cn_question_folder",
+            "detectedRole": "question-paper"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "id": "cn-seed-1",
+          "type": "MCQ",
+          "prompt": "Which protocol is connection-oriented at the transport layer?",
+          "options": [
+            "UDP",
+            "IP",
+            "TCP",
+            "ARP"
+          ],
+          "answer": "C",
+          "marks": 1,
+          "negativeMarks": 0.33,
+          "topic": "Transport Layer"
+        },
+        {
+          "id": "cn-seed-2",
+          "type": "MSQ",
+          "prompt": "Which of the following are link-state routing protocols or concepts?",
+          "options": [
+            "OSPF",
+            "Bellman-Ford",
+            "LSA flooding",
+            "Dijkstra's shortest path"
+          ],
+          "answer": [
+            "A",
+            "C",
+            "D"
+          ],
+          "marks": 2,
+          "negativeMarks": 0,
+          "topic": "Routing"
+        },
+        {
+          "id": "cn-seed-3",
+          "type": "NAT",
+          "prompt": "A subnet mask /27 gives how many usable host addresses in one subnet?",
+          "answer": "30",
+          "marks": 2,
+          "negativeMarks": 0,
+          "topic": "Subnetting"
+        }
+      ],
+      "parseSummary": {
+        "source": "manual",
+        "parsedQuestionCount": 3,
+        "answerCoverage": 1,
+        "warnings": []
+      }
+    }
+  ],
+  "attempts": [
+    {
+      "attemptId": "59535830-b74d-4867-a5a5-7a4ca49f96fd",
+      "testId": "test-1772867967202-b54161e1",
+      "testTitle": "ALGORITHM",
+      "studentName": "AMAR",
+      "year": "2nd Year",
+      "subject": "Algorithms",
+      "score": 0,
+      "totalMarks": 21,
+      "correctCount": 0,
+      "wrongCount": 7,
+      "skippedCount": 6,
+      "startedAt": "2026-03-07T07:21:44.921Z",
+      "completedAt": "2026-03-07T07:22:22.325Z",
+      "submissionMode": "manual",
+      "aiAnalysis": [
+        {
+          "topic": "Analysis of Algorithm (Asymptotic Notation)",
+          "summary": "Analysis of Algorithm (Asymptotic Notation) has 1 incorrect response(s). Q1 were answered incorrectly.",
+          "recommendation": "Revise Analysis of Algorithm (Asymptotic Notation), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Design Strategies (Data Structures, Time/Space Complexity)",
+          "summary": "Design Strategies (Data Structures, Time/Space Complexity) has 1 incorrect response(s). Q2 were answered incorrectly.",
+          "recommendation": "Revise Design Strategies (Data Structures, Time/Space Complexity), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Design Strategy (Binary Search)",
+          "summary": "Design Strategy (Binary Search) has 1 incorrect response(s). Q3 were answered incorrectly.",
+          "recommendation": "Revise Design Strategy (Binary Search), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Design Strategy (Searching, Data Structures)",
+          "summary": "Design Strategy (Searching, Data Structures) has 1 incorrect response(s). Q4 were answered incorrectly.",
+          "recommendation": "Revise Design Strategy (Searching, Data Structures), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Design Strategy (Merge Sort Function Calls)",
+          "summary": "Design Strategy (Merge Sort Function Calls) has 1 incorrect response(s). Q5 were answered incorrectly.",
+          "recommendation": "Revise Design Strategy (Merge Sort Function Calls), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Design Strategy (Time Complexity of Code)",
+          "summary": "Design Strategy (Time Complexity of Code) has 1 incorrect response(s). Q6 were answered incorrectly.",
+          "recommendation": "Revise Design Strategy (Time Complexity of Code), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Greedy Method (Minimum Spanning Tree)",
+          "summary": "Greedy Method (Minimum Spanning Tree) has 1 incorrect response(s). Q7 were answered incorrectly.",
+          "recommendation": "Revise Greedy Method (Minimum Spanning Tree), practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        }
+      ],
+      "questionBreakdown": [
+        {
+          "questionId": "gemini-9-xg10p",
+          "questionNumber": 1,
+          "prompt": "How many of the following statements is/are false (i) 10√n+logn = O(n) (ii) √n+logn = O(logn) (iii) √n+logn=Theta(n) (iv) √n+logn = Theta(√n)",
+          "topic": "Analysis of Algorithm (Asymptotic Notation)",
+          "type": "NAT",
+          "correctAnswer": "2",
+          "response": "5",
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-3-dhq55",
+          "questionNumber": 2,
+          "prompt": "Consider the following statements (a)Inserting, Deleting in arrays takes O(N) time, containing N elements. (b)Inserting, deleting in string takes O(N) time. (c)Space complexity for each operation in a linked list is O(1) (d)The worst-case time complexity of binary search tree is O(n).",
+          "topic": "Design Strategies (Data Structures, Time/Space Complexity)",
+          "type": "MSQ",
+          "correctAnswer": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "response": [
+            "B"
+          ],
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-3-bqi85",
+          "questionNumber": 3,
+          "prompt": "Assume that a binary search is used to search for a particular key within a sorted array of 256 values then what is the maximum number of key comparisons, the program. Would require to make before finding the key _______________(if the key is present ,round of to two decimal.)",
+          "topic": "Design Strategy (Binary Search)",
+          "type": "NAT",
+          "correctAnswer": "8",
+          "response": "45",
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-4-xvvvx",
+          "questionNumber": 4,
+          "prompt": "Choose the correct statements from the following statements (a)Binary search in an unsorted array will take O(nlogn) time in worst case. (b)Searching for an element in an unsorted array will take O(n) time in the worst case. (c)Binary search on a sorted linked list takes O(n) time in worst case. (d)Applying binary search on sorted linked list takes O(logn) time in worst case.",
+          "topic": "Design Strategy (Searching, Data Structures)",
+          "type": "MSQ",
+          "correctAnswer": [
+            "A",
+            "B",
+            "C"
+          ],
+          "response": [
+            "A"
+          ],
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-6-rbxli",
+          "questionNumber": 5,
+          "prompt": "Generally, merge is a divide and conquer technique which can also be implemented in a recursive manner. If there are 200 elements in an array then find the exact number of merge sort function calls which will perform the recursive call______.",
+          "topic": "Design Strategy (Merge Sort Function Calls)",
+          "type": "NAT",
+          "correctAnswer": "398",
+          "response": "54",
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-7-tz9by",
+          "questionNumber": 6,
+          "prompt": "Consider the following code segment (Note: n is power of 2 and base of log is 2) int a, b, n; for (a = 2; a < 2^logn ; a++) { for (b = 2; b <= a; b++) { if(b%i = = 0) printf (“GATEWALLAH”); } } Which of the following statements is/are true? (a)If f(n) is the number of times “GATEWALLAH” printed in terms of n, then f(n) is equivalent to n (b)If f(n) is the number of times “GATEWALLA” is printed in terms of n then f(n) is equivalent to n – 1 (c)Time complexity of the given code is Theta(n) (d)Time complexity of the given code is Theta(n^2)",
+          "topic": "Design Strategy (Time Complexity of Code)",
+          "type": "MSQ",
+          "correctAnswer": [
+            "B",
+            "D"
+          ],
+          "response": [
+            "A"
+          ],
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-7-kxa5z",
+          "questionNumber": 7,
+          "prompt": "Consider the following Graph G. What is the total number of minimum spanning trees possible using prim’s (or) Kruskal’s algorithm? ______",
+          "topic": "Greedy Method (Minimum Spanning Tree)",
+          "type": "NAT",
+          "correctAnswer": "3",
+          "response": "45",
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-9-8lgzn",
+          "questionNumber": 8,
+          "prompt": "Consider the following array with 90 as the first element, all other elements can be in any order. 90, 116, 20, 76, 104, 176, 36 quick sort partition algorithm is used by choosing 1st elements as pivot, then what is the total number of arrangements of integer is possible to preserve the effect of first pass of partition algorithm?",
+          "topic": "Greedy Method (Quick Sort Partition)",
+          "type": "NAT",
+          "correctAnswer": "36",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-10-jsm19",
+          "questionNumber": 9,
+          "prompt": "Consider an array X of length n array contains number between (1 – 10) in any arbitrary order, best sorting algorithm takes 325 ns if n = 25, the time required by algorithm if n = 150 is ______?",
+          "topic": "Greedy Method (Sorting Algorithm Complexity)",
+          "type": "NAT",
+          "correctAnswer": "1950",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-2-noox0",
+          "questionNumber": 10,
+          "prompt": "Consider the following Graph G: Apply DFS on G starting at vertex P and selection of adjacent vertex in DFS divided by the Lexicographical order in Graph G, Q and S are adjustment to P. First it selects Q because Q comes first in Lexicographical order. Then what is the number of cross edge when the DFS performed on G is ______.",
+          "topic": "Dynamic Programming (Graph Algorithms, DFS)",
+          "type": "NAT",
+          "correctAnswer": "2",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-3-q0qxe",
+          "questionNumber": 11,
+          "prompt": "Consider the following graph G The minimum distance from X to Y is _____ (where X is source and Y is destination)",
+          "topic": "Dynamic Programming (Shortest Path, Dijkstra's)",
+          "type": "NAT",
+          "correctAnswer": "8",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-5-s1ap3",
+          "questionNumber": 12,
+          "prompt": "Which of the following statements is/are false? (a)In an undirected graph, the shortest path between two nodes always lies on some minimum spanning tree (b)If every edge of the graph has distinct weight, then highest weight spanning tree is unique. (c)In Huffman coding, the item with the second lowest probability is always at the leaf that is farthest from the root (d)in Huffman coding, the item with the highest probability is always at a leaf that is the child of the root.",
+          "topic": "Dynamic Programming (Graph Theory, Huffman Coding)",
+          "type": "MSQ",
+          "correctAnswer": [
+            "A",
+            "D"
+          ],
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-8-1ber6",
+          "questionNumber": 13,
+          "prompt": "Consider the following graph G (starting from P) The cost of minimum cost spanning tree is ______.",
+          "topic": "Dynamic Programming (Minimum Spanning Tree)",
+          "type": "NAT",
+          "correctAnswer": "145",
+          "status": "skipped",
+          "marksAwarded": 0
+        }
+      ]
+    },
+    {
+      "attemptId": "b09b0766-8a5c-4318-9470-06658f29e5ef",
+      "testId": "test-1772866149738-446c3ead",
+      "testTitle": "CD",
+      "studentName": "Amar",
+      "year": "1st Year",
+      "subject": "Compiler Design",
+      "score": 1,
+      "totalMarks": 10,
+      "correctCount": 1,
+      "wrongCount": 3,
+      "skippedCount": 6,
+      "startedAt": "2026-03-07T07:05:47.823Z",
+      "completedAt": "2026-03-07T07:06:30.635Z",
+      "submissionMode": "manual",
+      "aiAnalysis": [
+        {
+          "topic": "Lexical Analysis",
+          "summary": "Lexical Analysis has 2 incorrect response(s). Q2, Q3 were answered incorrectly.",
+          "recommendation": "Revise Lexical Analysis, practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        },
+        {
+          "topic": "Phases of Compiler",
+          "summary": "Phases of Compiler has 1 incorrect response(s). Q4 were answered incorrectly.",
+          "recommendation": "Revise Phases of Compiler, practice previous GATE questions, and retake a focused topic quiz before the next full mock."
+        }
+      ],
+      "questionBreakdown": [
+        {
+          "questionId": "gemini-1-pypxl",
+          "questionNumber": 1,
+          "prompt": "What is the input to the first phase of compiler?",
+          "topic": "Lexical Analysis",
+          "type": "MCQ",
+          "correctAnswer": "B",
+          "response": "B",
+          "status": "correct",
+          "marksAwarded": 1
+        },
+        {
+          "questionId": "gemini-2-hi092",
+          "questionNumber": 2,
+          "prompt": "Select the functionality of lexical analyzer",
+          "topic": "Lexical Analysis",
+          "type": "MSQ",
+          "correctAnswer": [
+            "B",
+            "C",
+            "D"
+          ],
+          "response": [
+            "A"
+          ],
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-3-scgnu",
+          "questionNumber": 3,
+          "prompt": "Consider the following program: int main () { printf(“%d + %d = %d”, 5, 2, 7); /*sum*/ return 0; } How many numbers of tokens are there in program after preprocessing?",
+          "topic": "Lexical Analysis",
+          "type": "NAT",
+          "correctAnswer": "20",
+          "response": "5",
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-4-865n3",
+          "questionNumber": 4,
+          "prompt": "Match the following phases of the compiler in List I with the input required in List II. List I (a) Lexical analyzer (b) Syntax analyzer (c) Semantic analyzer (d) Code generator List II (i) Token stream (ii) Intermediate representation. (iii) Character stream (iv) Syntax tree.",
+          "topic": "Phases of Compiler",
+          "type": "MCQ",
+          "correctAnswer": "D",
+          "response": "A",
+          "status": "wrong",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-5-xq4xk",
+          "questionNumber": 5,
+          "prompt": "Calculate the token in the following C program using lexical analyzer. int main () { int a, * b; a = 20; b = & a; printf(“%d%d”, a, * b); }",
+          "topic": "Lexical Analysis",
+          "type": "MCQ",
+          "correctAnswer": "B",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-6-vbzxf",
+          "questionNumber": 6,
+          "prompt": "Which of the following is lexical error.",
+          "topic": "Lexical Analysis, Errors",
+          "type": "MCQ",
+          "correctAnswer": "A",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-7-ghdr0",
+          "questionNumber": 7,
+          "prompt": "______derivation used by top-down parser while parsing any input string.",
+          "topic": "Syntax Analysis, Parsing",
+          "type": "MCQ",
+          "correctAnswer": "A",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-8-n8whc",
+          "questionNumber": 8,
+          "prompt": "Which of the following are present in FIRST(S) ∩ FIRST(F)? S → E E → Ff | Gh F → ef | Gh |  G → Gg | ",
+          "topic": "Syntax Analysis, FIRST and FOLLOW sets",
+          "type": "MCQ",
+          "correctAnswer": "D",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-9-ifows",
+          "questionNumber": 9,
+          "prompt": "Which of the following is valid set of FIRST (E) U FOLLOW (B) S → aBDh B → cC C → bC / ∈ D → EF E → g / ∈ F → f / ∈",
+          "topic": "Syntax Analysis, FIRST and FOLLOW sets",
+          "type": "MCQ",
+          "correctAnswer": "A",
+          "status": "skipped",
+          "marksAwarded": 0
+        },
+        {
+          "questionId": "gemini-10-imia0",
+          "questionNumber": 10,
+          "prompt": "How many terminals are there in FIRST(A) for the following grammar? A → BC | a B → Cb | dB |  C → aA | g",
+          "topic": "Syntax Analysis, FIRST and FOLLOW sets",
+          "type": "NAT",
+          "correctAnswer": "3",
+          "status": "skipped",
+          "marksAwarded": 0
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "user-admin-1",
+      "email": "admin@trinetra.in",
+      "password": "TRIADMIN123",
+      "name": "Trinetra Admin",
+      "role": "admin",
+      "referralCode": "TRIADMIN",
+      "walletBalance": 0,
+      "createdAt": "2026-03-06T09:00:00.000Z"
+    },
+    {
+      "id": "user-student-demo",
+      "email": "student@trinetra.in",
+      "password": "TRISTUDENT123",
+      "name": "Demo Student",
+      "role": "student",
+      "year": "3rd Year",
+      "referralCode": "TRISTU01",
+      "walletBalance": 0,
+      "createdAt": "2026-03-06T09:10:00.000Z"
+    },
+    {
+      "id": "user-contributor-demo",
+      "email": "contributor@trinetra.in",
+      "password": "TRICONTRIB123",
+      "name": "Demo Contributor",
+      "role": "contributor",
+      "year": "Passout",
+      "referralCode": "TRICON01",
+      "walletBalance": 0,
+      "createdAt": "2026-03-06T09:20:00.000Z"
+    }
+  ],
+  "sessions": [
+    {
+      "token": "96037c03-a907-4f4a-9b00-d48bc2fcb257",
+      "userId": "user-student-demo",
+      "role": "student",
+      "createdAt": "2026-03-13T11:12:44.237Z",
+      "expiresAt": "2026-04-12T11:12:44.237Z"
+    },
+    {
+      "token": "ba1e27d6-7fa4-4898-9293-524255c7be12",
+      "userId": "user-admin-1",
+      "role": "admin",
+      "createdAt": "2026-03-13T11:10:47.511Z",
+      "expiresAt": "2026-04-12T11:10:47.511Z"
+    }
+  ],
+  "testSeries": [
+    {
+      "id": "series-493527eb-fcd2-44b4-b0c5-b4d5818d4c72",
+      "title": "AMAR",
+      "subject": "Algorithms",
+      "description": "ELLO",
+      "testIds": [
+        "test-algo-01",
+        "test-1772866149738-446c3ead",
+        "test-1772867967202-b54161e1"
+      ],
+      "createdByUserId": "user-admin-1",
+      "isPublished": true,
+      "allowCoupons": true,
+      "marketplace": false,
+      "pricePlans": [
+        {
+          "id": "plan-1m",
+          "label": "1 Month",
+          "durationMonths": 1,
+          "price": 97
+        },
+        {
+          "id": "plan-2m",
+          "label": "2 Months",
+          "durationMonths": 2,
+          "price": 499
+        },
+        {
+          "id": "plan-3m",
+          "label": "3 Months",
+          "durationMonths": 3,
+          "price": 699
+        },
+        {
+          "id": "plan-6m",
+          "label": "6 Months",
+          "durationMonths": 6,
+          "price": 1199
+        },
+        {
+          "id": "plan-12m",
+          "label": "12 Months",
+          "durationMonths": 12,
+          "price": 1999
+        }
+      ],
+      "tags": [],
+      "createdAt": "2026-03-13T11:12:15.307Z"
+    },
+    {
+      "id": "series-83599b12-e4db-405b-b0fa-b419801b6170",
+      "title": "CD",
+      "subject": "Compiler Design",
+      "description": "HELLO PACERS",
+      "testIds": [
+        "test-1772866149738-446c3ead",
+        "test-1772867967202-b54161e1",
+        "test-1772866246181-9fa94a72",
+        "test-cd-01"
+      ],
+      "createdByUserId": "user-admin-1",
+      "isPublished": true,
+      "allowCoupons": true,
+      "marketplace": false,
+      "pricePlans": [
+        {
+          "id": "plan-1m",
+          "label": "1 Month",
+          "durationMonths": 1,
+          "price": 99
+        },
+        {
+          "id": "plan-2m",
+          "label": "2 Months",
+          "durationMonths": 2,
+          "price": 499
+        },
+        {
+          "id": "plan-3m",
+          "label": "3 Months",
+          "durationMonths": 3,
+          "price": 699
+        },
+        {
+          "id": "plan-6m",
+          "label": "6 Months",
+          "durationMonths": 6,
+          "price": 1199
+        },
+        {
+          "id": "plan-12m",
+          "label": "12 Months",
+          "durationMonths": 12,
+          "price": 1999
+        }
+      ],
+      "tags": [
+        "GATE"
+      ],
+      "createdAt": "2026-03-13T10:26:33.505Z"
+    },
+    {
+      "id": "series-1a5754c5-f503-4de0-a1e2-251ab18175a1",
+      "title": "MAHAABHAYS",
+      "subject": "Compiler Design",
+      "description": "All test",
+      "testIds": [
+        "test-1772867967202-b54161e1",
+        "test-1772866149738-446c3ead",
+        "test-1772866246181-9fa94a72",
+        "test-cd-01",
+        "test-cn-01",
+        "test-algo-01"
+      ],
+      "createdByUserId": "user-admin-1",
+      "isPublished": true,
+      "allowCoupons": true,
+      "marketplace": true,
+      "pricePlans": [
+        {
+          "id": "plan-1m",
+          "label": "1 Month",
+          "durationMonths": 1,
+          "price": 29
+        },
+        {
+          "id": "plan-2m",
+          "label": "2 Months",
+          "durationMonths": 2,
+          "price": 49
+        },
+        {
+          "id": "plan-3m",
+          "label": "3 Months",
+          "durationMonths": 3,
+          "price": 99
+        },
+        {
+          "id": "plan-6m",
+          "label": "6 Months",
+          "durationMonths": 6,
+          "price": 199
+        },
+        {
+          "id": "plan-12m",
+          "label": "12 Months",
+          "durationMonths": 12,
+          "price": 349
+        }
+      ],
+      "tags": [
+        "gate"
+      ],
+      "createdAt": "2026-03-07T08:30:53.908Z"
+    },
+    {
+      "id": "series-algorithms",
+      "title": "Algorithms Premium Series",
+      "subject": "Algorithms",
+      "description": "Algorithms paid test series with full exam UI, GATE-style marking, and analytics.",
+      "testIds": [
+        "test-1772867967202-b54161e1",
+        "test-algo-01"
+      ],
+      "createdByUserId": "user-admin-1",
+      "isPublished": true,
+      "allowCoupons": true,
+      "marketplace": false,
+      "pricePlans": [
+        {
+          "id": "plan-1m",
+          "label": "1 Month",
+          "durationMonths": 1,
+          "price": 299
+        },
+        {
+          "id": "plan-2m",
+          "label": "2 Months",
+          "durationMonths": 2,
+          "price": 499
+        },
+        {
+          "id": "plan-3m",
+          "label": "3 Months",
+          "durationMonths": 3,
+          "price": 699
+        },
+        {
+          "id": "plan-6m",
+          "label": "6 Months",
+          "durationMonths": 6,
+          "price": 1199
+        },
+        {
+          "id": "plan-12m",
+          "label": "12 Months",
+          "durationMonths": 12,
+          "price": 1999
+        }
+      ],
+      "tags": [
+        "algorithms",
+        "gate",
+        "premium"
+      ],
+      "createdAt": "2026-03-07T08:27:58.012Z"
+    },
+    {
+      "id": "series-compiler-design",
+      "title": "Compiler Design Premium Series",
+      "subject": "Compiler Design",
+      "description": "Compiler Design paid test series with full exam UI, GATE-style marking, and analytics.",
+      "testIds": [
+        "test-1772866246181-9fa94a72",
+        "test-1772866149738-446c3ead",
+        "test-cd-01"
+      ],
+      "createdByUserId": "user-admin-1",
+      "isPublished": true,
+      "allowCoupons": true,
+      "marketplace": false,
+      "pricePlans": [
+        {
+          "id": "plan-1m",
+          "label": "1 Month",
+          "durationMonths": 1,
+          "price": 299
+        },
+        {
+          "id": "plan-2m",
+          "label": "2 Months",
+          "durationMonths": 2,
+          "price": 499
+        },
+        {
+          "id": "plan-3m",
+          "label": "3 Months",
+          "durationMonths": 3,
+          "price": 699
+        },
+        {
+          "id": "plan-6m",
+          "label": "6 Months",
+          "durationMonths": 6,
+          "price": 1199
+        },
+        {
+          "id": "plan-12m",
+          "label": "12 Months",
+          "durationMonths": 12,
+          "price": 1999
+        }
+      ],
+      "tags": [
+        "compiler design",
+        "gate",
+        "premium"
+      ],
+      "createdAt": "2026-03-07T08:27:58.012Z"
+    },
+    {
+      "id": "series-computer-networks",
+      "title": "Computer Networks Premium Series",
+      "subject": "Computer Networks",
+      "description": "Computer Networks paid test series with full exam UI, GATE-style marking, and analytics.",
+      "testIds": [
+        "test-cn-01"
+      ],
+      "createdByUserId": "user-admin-1",
+      "isPublished": true,
+      "allowCoupons": true,
+      "marketplace": false,
+      "pricePlans": [
+        {
+          "id": "plan-1m",
+          "label": "1 Month",
+          "durationMonths": 1,
+          "price": 299
+        },
+        {
+          "id": "plan-2m",
+          "label": "2 Months",
+          "durationMonths": 2,
+          "price": 499
+        },
+        {
+          "id": "plan-3m",
+          "label": "3 Months",
+          "durationMonths": 3,
+          "price": 699
+        },
+        {
+          "id": "plan-6m",
+          "label": "6 Months",
+          "durationMonths": 6,
+          "price": 1199
+        },
+        {
+          "id": "plan-12m",
+          "label": "12 Months",
+          "durationMonths": 12,
+          "price": 1999
+        }
+      ],
+      "tags": [
+        "computer networks",
+        "gate",
+        "premium"
+      ],
+      "createdAt": "2026-03-07T08:27:58.012Z"
+    }
+  ],
+  "coupons": [
+    {
+      "id": "coupon-4e847420-2413-496a-817a-bf19388cc776",
+      "code": "RAGHAV",
+      "type": "percent",
+      "value": 25,
+      "applicableSeriesIds": [
+        "series-1a5754c5-f503-4de0-a1e2-251ab18175a1",
+        "series-algorithms",
+        "series-compiler-design",
+        "series-computer-networks"
+      ],
+      "active": true,
+      "maxUses": 100,
+      "usedCount": 0,
+      "expiresAt": "2026-03-15",
+      "createdByUserId": "user-admin-1",
+      "createdAt": "2026-03-13T10:26:28.612Z"
+    },
+    {
+      "id": "coupon-d29792a1-33e5-4d5c-86ff-00ff362bdaf2",
+      "code": "AMAR001",
+      "type": "fixed",
+      "value": 25,
+      "applicableSeriesIds": [
+        "series-1a5754c5-f503-4de0-a1e2-251ab18175a1"
+      ],
+      "active": true,
+      "maxUses": 100,
+      "usedCount": 1,
+      "expiresAt": "2026-03-08",
+      "createdByUserId": "user-admin-1",
+      "createdAt": "2026-03-07T08:31:33.195Z"
+    },
+    {
+      "id": "coupon-launch-waive",
+      "code": "TRILAUNCH",
+      "type": "percent",
+      "value": 25,
+      "applicableSeriesIds": [
+        "series-algorithms",
+        "series-compiler-design",
+        "series-computer-networks"
+      ],
+      "active": true,
+      "maxUses": 200,
+      "usedCount": 0,
+      "createdByUserId": "user-admin-1",
+      "createdAt": "2026-03-06T11:20:00.000Z"
+    }
+  ],
+  "purchases": [
+    {
+      "id": "purchase-0629ad69-62cf-4327-bbb7-4bc2d8865dae",
+      "userId": "user-student-demo",
+      "seriesId": "series-1a5754c5-f503-4de0-a1e2-251ab18175a1",
+      "planId": "plan-1m",
+      "accessEmail": "student@trinetra.in",
+      "basePrice": 29,
+      "discountAmount": 25,
+      "finalPrice": 4,
+      "couponCode": "AMAR001",
+      "referralBenefitAmount": 0,
+      "contributorEarningAmount": 0,
+      "paidAt": "2026-03-07T08:32:40.674Z",
+      "status": "paid"
+    }
+  ],
+  "enrollments": [
+    {
+      "id": "enrollment-06f61ee5-2aeb-456e-8f50-995cba79a62e",
+      "userId": "user-student-demo",
+      "seriesId": "series-1a5754c5-f503-4de0-a1e2-251ab18175a1",
+      "planId": "plan-1m",
+      "purchaseId": "purchase-0629ad69-62cf-4327-bbb7-4bc2d8865dae",
+      "accessEmail": "student@trinetra.in",
+      "purchasedAt": "2026-03-07T08:32:40.674Z",
+      "validUntil": "2026-04-07T08:32:40.674Z",
+      "status": "active"
+    }
+  ],
+  "referralLedger": [],
+  "contributorListings": []
+}

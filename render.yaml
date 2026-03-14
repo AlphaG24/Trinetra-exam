@@ -1,0 +1,38 @@
+databases:
+  - name: trinetra-postgres
+    databaseName: trinetra
+    user: trinetra
+
+services:
+  - type: web
+    name: trinetra-exam-engine
+    runtime: node
+    plan: standard
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trinetra-postgres
+          property: connectionString
+      - key: NODE_ENV
+        value: production
+      - key: TRINETRA_ADMIN_EMAIL
+        sync: false
+      - key: TRINETRA_ADMIN_PASSWORD
+        sync: false
+      - key: TRINETRA_ADMIN_NAME
+        value: Trinetra Admin
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_INGESTION_MODEL
+        value: gemini-2.5-flash
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_INGESTION_MODEL
+        value: gpt-4.1

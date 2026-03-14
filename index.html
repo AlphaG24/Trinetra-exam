@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trinetra Exam Engine</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Adaptive GATE Test Series Model</p>
+        <h1>Trinetra Exam Engine</h1>
+      </div>
+      <nav class="topbar-actions">
+        <button class="ghost-button" data-view-target="landing">Overview</button>
+        <button class="ghost-button" data-view-target="student">Student Portal</button>
+        <button class="ghost-button" data-view-target="admin">Admin Portal</button>
+      </nav>
+    </header>
+
+    <main>
+      <section id="landingView" class="view active">
+        <div class="hero-grid">
+          <article class="hero-card hero-card-primary">
+            <p class="eyebrow">Exam Delivery + Evaluation + Analytics</p>
+            <h2>One system for uploading tests, running real exam sessions, and analyzing weak topics.</h2>
+            <p class="lead">
+              This prototype models separate admin and student experiences, timed GATE-style tests, MCQ/MSQ/NAT handling,
+              scientific calculator support, manual and auto submission, and topic-level performance analysis.
+            </p>
+            <div class="hero-actions">
+              <button class="primary-button" data-view-target="student">Open Student Flow</button>
+              <button class="ghost-button" data-view-target="admin">Open Admin Flow</button>
+            </div>
+          </article>
+
+          <article class="hero-card stat-card">
+            <span class="stat-value" id="heroSubjectCount">0</span>
+            <span class="stat-label">Subjects supported</span>
+          </article>
+
+          <article class="hero-card stat-card">
+            <span class="stat-value" id="heroTestCount">0</span>
+            <span class="stat-label">Tests ready to attempt</span>
+          </article>
+
+          <article class="hero-card stat-card">
+            <span class="stat-value">MCQ + MSQ + NAT</span>
+            <span class="stat-label">Question modes with GATE scoring</span>
+          </article>
+        </div>
+
+        <div class="section-grid">
+          <article class="panel">
+            <div class="panel-heading">
+              <h3>System Highlights</h3>
+            </div>
+            <div class="feature-grid">
+              <div class="feature-card">
+                <h4>Admin Ingestion</h4>
+                <p>Upload PDF, PNG, JPG, or an entire folder. The system classifies question papers, answer keys, and hints.</p>
+              </div>
+              <div class="feature-card">
+                <h4>Real Exam UI</h4>
+                <p>Timer, question palette, mark for review, save and next, previous/next, and manual/automatic submission.</p>
+              </div>
+              <div class="feature-card">
+                <h4>Result Intelligence</h4>
+                <p>Topic-wise error analysis with recommendations for weak areas such as lexical analysis or TOC concepts.</p>
+              </div>
+              <div class="feature-card">
+                <h4>Repeat Attempts</h4>
+                <p>Students can attempt tests multiple times. Admin access remains gated behind admin authentication.</p>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <h3>Available Subjects</h3>
+            </div>
+            <div id="subjectChips" class="chip-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <section id="studentView" class="view">
+        <div class="section-grid student-grid">
+          <article class="panel">
+            <div class="panel-heading">
+              <h2>Student Portal</h2>
+              <p>Name, year, and subject are mandatory before starting.</p>
+            </div>
+            <form id="studentAccessForm" class="stack-form">
+              <label>
+                Full Name
+                <input id="studentName" name="studentName" type="text" placeholder="Enter student name" required>
+              </label>
+              <label>
+                Year
+                <select id="studentYear" name="studentYear" required>
+                  <option value="">Select year</option>
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year</option>
+                  <option value="3rd Year">3rd Year</option>
+                  <option value="4th Year">4th Year</option>
+                  <option value="Passout">Passout</option>
+                </select>
+              </label>
+              <label>
+                Subject
+                <select id="studentSubject" name="studentSubject" required></select>
+              </label>
+              <label>
+                Search Test
+                <input id="studentSearch" name="studentSearch" type="search" placeholder="Search by test title, topic, or tag">
+              </label>
+              <button class="primary-button" type="submit">Load Tests</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <h3>Tests for Selected Subject</h3>
+              <p>Students can attempt any test any number of times.</p>
+            </div>
+            <div id="studentTests" class="list-stack"></div>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-heading">
+            <h3>Attempt History</h3>
+            <p>Performance is tracked per student and subject inside the browser model.</p>
+          </div>
+          <div id="studentAttempts" class="list-stack"></div>
+        </article>
+      </section>
+
+      <section id="adminView" class="view">
+        <article id="adminLoginPanel" class="panel narrow-panel">
+          <div class="panel-heading">
+            <h2>Admin Access</h2>
+            <p>Only the administrator can open the upload and test management dashboard.</p>
+          </div>
+          <form id="adminLoginForm" class="stack-form">
+            <label>
+              Admin PIN
+              <input id="adminPin" name="adminPin" type="password" placeholder="Default demo PIN: TRI123" required>
+            </label>
+            <button class="primary-button" type="submit">Unlock Dashboard</button>
+          </form>
+        </article>
+
+        <div id="adminDashboard" class="admin-dashboard hidden">
+          <div class="section-grid admin-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <h2>Upload Test Series</h2>
+                <p>Upload questions, answer keys, hints, or a full folder. Asset roles are auto-detected from file names.</p>
+              </div>
+              <form id="adminUploadForm" class="stack-form">
+                <label>
+                  Test Title
+                  <input id="testTitle" name="testTitle" type="text" placeholder="Example: Compiler Design Mock 03" required>
+                </label>
+                <label>
+                  Subject
+                  <select id="adminSubject" name="adminSubject" required></select>
+                </label>
+                <label>
+                  Duration (minutes)
+                  <input id="testDuration" name="testDuration" type="number" min="15" value="60" required>
+                </label>
+                <label>
+                  Question Source Type
+                  <select id="questionSourceType" name="questionSourceType">
+                    <option value="pdf_png">Questions in PDF/PNG</option>
+                    <option value="folder">Questions in full folder</option>
+                    <option value="manual">Questions entered manually</option>
+                  </select>
+                </label>
+                <label>
+                  Answer Source Type
+                  <select id="answerSourceType" name="answerSourceType">
+                    <option value="separate">Answers in separate PDF/PNG</option>
+                    <option value="embedded">Answers in same PDF/PNG</option>
+                    <option value="other_bundle">Answers in other PDF/PNG bundle</option>
+                  </select>
+                </label>
+                <label>
+                  Upload Question Assets
+                  <input id="questionAssets" type="file" accept=".pdf,.png,.jpg,.jpeg" multiple>
+                </label>
+                <label>
+                  Upload Answer/Hint Assets
+                  <input id="answerAssets" type="file" accept=".pdf,.png,.jpg,.jpeg" multiple>
+                </label>
+                <label>
+                  Upload Full Folder
+                  <input id="folderAssets" type="file" webkitdirectory directory multiple>
+                </label>
+                <label>
+                  Admin Notes
+                  <textarea id="adminNotes" name="adminNotes" rows="3" placeholder="Add instructions, paper code, or extraction notes"></textarea>
+                </label>
+                <button class="primary-button" type="submit">Create Test</button>
+              </form>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <h3>Manual Question Builder</h3>
+                <p>Use this when the admin wants to type questions and answers directly.</p>
+              </div>
+              <form id="manualQuestionForm" class="stack-form compact-form">
+                <label>
+                  Question Text
+                  <textarea id="questionPrompt" rows="3" placeholder="Enter question statement"></textarea>
+                </label>
+                <label>
+                  Topic
+                  <input id="questionTopic" type="text" placeholder="Example: Lexical Analysis">
+                </label>
+                <div class="two-column">
+                  <label>
+                    Type
+                    <select id="questionType">
+                      <option value="MCQ">MCQ</option>
+                      <option value="MSQ">MSQ</option>
+                      <option value="NAT">NAT</option>
+                    </select>
+                  </label>
+                  <label>
+                    Marks
+                    <input id="questionMarks" type="number" min="1" step="0.5" value="2">
+                  </label>
+                </div>
+                <label>
+                  Negative Marks
+                  <input id="questionNegative" type="number" min="0" step="0.01" value="0.67">
+                </label>
+                <label>
+                  Options
+                  <textarea id="questionOptions" rows="4" placeholder="One option per line for MCQ/MSQ"></textarea>
+                </label>
+                <label>
+                  Correct Answer
+                  <input id="questionAnswer" type="text" placeholder="MCQ: B | MSQ: A,C | NAT: 3.14">
+                </label>
+                <button class="secondary-button" type="button" id="addManualQuestion">Add Question</button>
+              </form>
+              <div id="manualQuestionList" class="list-stack"></div>
+            </article>
+          </div>
+
+          <div class="section-grid admin-grid">
+            <article class="panel">
+              <div class="panel-heading">
+                <h3>Ingestion Summary</h3>
+                <p>Files are classified as question paper, answer key, hint/solution, or unclassified.</p>
+              </div>
+              <div id="ingestionSummary" class="list-stack"></div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading">
+                <h3>Managed Tests</h3>
+                <p>New tests added in the future will appear automatically for students under the matching subject.</p>
+              </div>
+              <div id="adminManagedTests" class="list-stack"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="examView" class="view">
+        <div class="exam-shell">
+          <div class="exam-header">
+            <div>
+              <p class="eyebrow">Live Exam</p>
+              <h2 id="examTitle">Exam Title</h2>
+              <p id="examMeta" class="muted-text"></p>
+            </div>
+            <div class="timer-card">
+              <span>Time Left</span>
+              <strong id="timerText">00:00:00</strong>
+            </div>
+          </div>
+
+          <div class="exam-layout">
+            <aside class="panel palette-panel">
+              <div class="panel-heading">
+                <h3>Question Palette</h3>
+              </div>
+              <div id="questionPalette" class="palette-grid"></div>
+
+              <div class="legend">
+                <span><i class="legend-box current-box"></i> Current</span>
+                <span><i class="legend-box answered-box"></i> Answered</span>
+                <span><i class="legend-box review-box"></i> Marked</span>
+                <span><i class="legend-box review-answered-box"></i> Review + Answered</span>
+                <span><i class="legend-box seen-box"></i> Seen</span>
+              </div>
+
+              <div class="panel-heading calculator-heading">
+                <h3>Scientific Calculator</h3>
+              </div>
+              <div class="calculator">
+                <input id="calculatorDisplay" type="text" value="0" readonly>
+                <div class="calculator-grid">
+                  <button type="button" class="calc-btn" data-calc="sin(">sin</button>
+                  <button type="button" class="calc-btn" data-calc="cos(">cos</button>
+                  <button type="button" class="calc-btn" data-calc="tan(">tan</button>
+                  <button type="button" class="calc-btn" data-calc="log(">log</button>
+                  <button type="button" class="calc-btn" data-calc="ln(">ln</button>
+                  <button type="button" class="calc-btn" data-calc="sqrt(">sqrt</button>
+                  <button type="button" class="calc-btn" data-calc="pi">pi</button>
+                  <button type="button" class="calc-btn" data-calc="^">x^y</button>
+                  <button type="button" class="calc-btn" data-calc="(">(</button>
+                  <button type="button" class="calc-btn" data-calc=")">)</button>
+                  <button type="button" class="calc-btn" data-calc="7">7</button>
+                  <button type="button" class="calc-btn" data-calc="8">8</button>
+                  <button type="button" class="calc-btn" data-calc="9">9</button>
+                  <button type="button" class="calc-btn" data-calc="/">/</button>
+                  <button type="button" class="calc-btn" data-calc="4">4</button>
+                  <button type="button" class="calc-btn" data-calc="5">5</button>
+                  <button type="button" class="calc-btn" data-calc="6">6</button>
+                  <button type="button" class="calc-btn" data-calc="*">*</button>
+                  <button type="button" class="calc-btn" data-calc="1">1</button>
+                  <button type="button" class="calc-btn" data-calc="2">2</button>
+                  <button type="button" class="calc-btn" data-calc="3">3</button>
+                  <button type="button" class="calc-btn" data-calc="-">-</button>
+                  <button type="button" class="calc-btn" data-calc="0">0</button>
+                  <button type="button" class="calc-btn" data-calc=".">.</button>
+                  <button type="button" class="calc-btn" id="calcEquals">=</button>
+                  <button type="button" class="calc-btn" data-calc="+">+</button>
+                  <button type="button" class="calc-btn danger-btn" id="calcClear">C</button>
+                  <button type="button" class="calc-btn secondary-btn" id="calcBackspace">DEL</button>
+                </div>
+              </div>
+            </aside>
+
+            <section class="panel exam-panel">
+              <div class="question-meta">
+                <span id="questionCounter"></span>
+                <span id="questionTypeBadge" class="badge"></span>
+                <span id="questionTopicBadge" class="badge subtle-badge"></span>
+                <span id="questionMarksBadge" class="badge subtle-badge"></span>
+              </div>
+              <div id="questionPromptView" class="question-prompt"></div>
+              <form id="questionResponseForm" class="response-form"></form>
+              <div class="exam-actions">
+                <button class="ghost-button" type="button" id="previousQuestion">Previous</button>
+                <button class="ghost-button" type="button" id="clearResponse">Clear Response</button>
+                <button class="secondary-button" type="button" id="markReview">Mark for Review &amp; Next</button>
+                <button class="primary-button" type="button" id="saveNext">Save &amp; Next</button>
+              </div>
+              <div class="submit-row">
+                <button class="danger-button" type="button" id="submitExam">Submit Test</button>
+                <p class="muted-text">If the timer reaches zero, submission happens automatically.</p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section id="resultView" class="view">
+        <div class="section-grid result-grid">
+          <article class="panel">
+            <div class="panel-heading">
+              <h2>Result Summary</h2>
+              <p id="resultMeta"></p>
+            </div>
+            <div id="resultStats" class="stats-grid"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-heading">
+              <h3>AI Topic Analysis</h3>
+              <p>Weak topics and incorrect questions are grouped automatically.</p>
+            </div>
+            <div id="aiAnalysis" class="list-stack"></div>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-heading">
+            <h3>Question Review</h3>
+            <p>Each response is evaluated with the configured GATE-style marking scheme.</p>
+          </div>
+          <div id="questionReviewList" class="list-stack"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
