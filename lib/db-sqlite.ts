@@ -18,6 +18,8 @@ import {
   CreateSeriesPayload,
   Database,
   Enrollment,
+  FeedbackEntry,
+  LiveExamSession,
   Purchase,
   SessionRecord,
   StudentAuthPayload,
@@ -26,6 +28,7 @@ import {
   Test,
   TestFilters,
   TestSeries,
+  TrackLiveExamSessionPayload,
   User,
   ValidityPlan
 } from "@/lib/types";
@@ -39,6 +42,7 @@ const REFERRAL_PERCENT = 0.1;
 const DEFAULT_CONTRIBUTOR_SHARE = 60;
 const HASH_PREFIX = "scrypt";
 const DEMO_EMAILS = new Set(["student@trinetra.in", "contributor@trinetra.in"]);
+const LIVE_EXAM_TTL_MS = 1000 * 90;
 
 let database: DatabaseSync | null = null;
 
@@ -196,6 +200,27 @@ function getDatabase() {
       ai_analysis_json TEXT NOT NULL,
       question_breakdown_json TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS live_exam_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      student_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      year TEXT NOT NULL,
+      test_id TEXT NOT NULL,
+      test_title TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS feedback_entries (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      rating INTEGER NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS test_series (
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
@@ -207,6 +232,7 @@ function getDatabase() {
       listing_id TEXT,
       is_published INTEGER NOT NULL,
       allow_coupons INTEGER NOT NULL,
+      coupon_required INTEGER NOT NULL DEFAULT 0,
       marketplace INTEGER NOT NULL,
       price_plans_json TEXT NOT NULL,
       tags_json TEXT NOT NULL,
@@ -274,6 +300,9 @@ function getDatabase() {
   `);
   try {
     database.exec(`ALTER TABLE tests ADD COLUMN submission_policy TEXT NOT NULL DEFAULT 'both'`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE test_series ADD COLUMN coupon_required INTEGER NOT NULL DEFAULT 0`);
   } catch {}
 
   bootstrapDatabase(database);
@@ -394,6 +423,7 @@ function importLegacyJson(db: DatabaseSync) {
         createdByUserId: adminUserId,
         isPublished: true,
         allowCoupons: true,
+        couponRequired: true,
         marketplace: false,
         pricePlans: buildDefaultPlans(),
         tags: [subject.toLowerCase(), "gate"],
@@ -434,6 +464,7 @@ function normalizeSeries(series: Partial<TestSeries>): TestSeries {
     listingId: series.listingId,
     isPublished: series.isPublished ?? true,
     allowCoupons: series.allowCoupons ?? true,
+    couponRequired: series.couponRequired ?? series.allowCoupons ?? false,
     marketplace: series.marketplace ?? false,
     pricePlans: series.pricePlans?.length ? clone(series.pricePlans) : buildDefaultPlans(),
     tags: series.tags || [],
@@ -527,9 +558,9 @@ function insertTest(db: DatabaseSync, test: Test) {
 }
 
 function insertSeries(db: DatabaseSync, series: TestSeries) {
-  db.prepare(`INSERT OR REPLACE INTO test_series (id, title, subject, description, test_ids_json, created_by_user_id, contributor_user_id, listing_id, is_published, allow_coupons, marketplace, price_plans_json, tags_json, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(series.id, series.title, series.subject, series.description, toJson(series.testIds), series.createdByUserId, series.contributorUserId || null, series.listingId || null, series.isPublished ? 1 : 0, series.allowCoupons ? 1 : 0, series.marketplace ? 1 : 0, toJson(series.pricePlans), toJson(series.tags), series.createdAt);
+  db.prepare(`INSERT OR REPLACE INTO test_series (id, title, subject, description, test_ids_json, created_by_user_id, contributor_user_id, listing_id, is_published, allow_coupons, coupon_required, marketplace, price_plans_json, tags_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(series.id, series.title, series.subject, series.description, toJson(series.testIds), series.createdByUserId, series.contributorUserId || null, series.listingId || null, series.isPublished ? 1 : 0, series.allowCoupons ? 1 : 0, series.couponRequired ? 1 : 0, series.marketplace ? 1 : 0, toJson(series.pricePlans), toJson(series.tags), series.createdAt);
 }
 
 function insertCoupon(db: DatabaseSync, coupon: Coupon) {
@@ -602,6 +633,7 @@ function mapSeries(row: Record<string, unknown>): TestSeries {
     listingId: row.listing_id ? String(row.listing_id) : undefined,
     isPublished: Boolean(row.is_published),
     allowCoupons: Boolean(row.allow_coupons),
+    couponRequired: Boolean(row.coupon_required),
     marketplace: Boolean(row.marketplace),
     pricePlans: fromJson<ValidityPlan[]>(row.price_plans_json, buildDefaultPlans()),
     tags: fromJson<string[]>(row.tags_json, []),
@@ -682,6 +714,33 @@ function mapAttempt(row: Record<string, unknown>): AttemptRecord {
   };
 }
 
+function mapLiveExamSession(row: Record<string, unknown>): LiveExamSession {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    studentName: String(row.student_name),
+    email: String(row.email),
+    year: row.year as AcademicYear,
+    testId: String(row.test_id),
+    testTitle: String(row.test_title),
+    subject: String(row.subject),
+    startedAt: String(row.started_at),
+    lastSeenAt: String(row.last_seen_at)
+  };
+}
+
+function mapFeedbackEntry(row: Record<string, unknown>): FeedbackEntry {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    email: String(row.email),
+    role: (String(row.role) as FeedbackEntry["role"]) || "other",
+    rating: Number(row.rating || 5),
+    message: String(row.message),
+    createdAt: String(row.created_at)
+  };
+}
+
 function getAllUsers(db = getDatabase()) {
   return db.prepare("SELECT * FROM users ORDER BY created_at DESC").all().map((row) => mapUser(row as Record<string, unknown>));
 }
@@ -708,6 +767,20 @@ function getEnrollmentsSync(db = getDatabase()) {
 
 function getAttemptsSync(db = getDatabase()) {
   return db.prepare("SELECT * FROM attempts ORDER BY completed_at DESC").all().map((row) => mapAttempt(row as Record<string, unknown>));
+}
+
+function pruneLiveExamSessions(db = getDatabase()) {
+  const cutoff = new Date(Date.now() - LIVE_EXAM_TTL_MS).toISOString();
+  db.prepare("DELETE FROM live_exam_sessions WHERE last_seen_at < ?").run(cutoff);
+}
+
+function getLiveExamSessionsSync(db = getDatabase()) {
+  pruneLiveExamSessions(db);
+  return db.prepare("SELECT * FROM live_exam_sessions ORDER BY last_seen_at DESC").all().map((row) => mapLiveExamSession(row as Record<string, unknown>));
+}
+
+function getFeedbackEntriesSync(db = getDatabase()) {
+  return db.prepare("SELECT * FROM feedback_entries ORDER BY created_at DESC").all().map((row) => mapFeedbackEntry(row as Record<string, unknown>));
 }
 
 export async function readDb(): Promise<Database> {
@@ -737,6 +810,8 @@ export async function readDb(): Promise<Database> {
     subjects,
     tests: getTestsSync(db),
     attempts: getAttemptsSync(db),
+    liveExamSessions: getLiveExamSessionsSync(db),
+    feedbackEntries: getFeedbackEntriesSync(db),
     users: getAllUsers(db),
     sessions: db.prepare("SELECT * FROM sessions ORDER BY created_at DESC").all().map((row) => ({
       token: String((row as Record<string, unknown>).token),
@@ -787,6 +862,7 @@ function ensureSeriesForTest(db: DatabaseSync, test: Test) {
     createdByUserId: adminUserId,
     isPublished: true,
     allowCoupons: true,
+    couponRequired: true,
     marketplace: false,
     pricePlans: buildDefaultPlans(),
     tags: [test.subject.toLowerCase(), "gate"],
@@ -1078,6 +1154,9 @@ export async function createCoupon(payload: CreateCouponPayload, createdByUserId
 }
 
 function resolveCoupon(database: Database, series: TestSeries, couponCode?: string) {
+  if (series.couponRequired && !couponCode?.trim()) {
+    throw new Error("A valid coupon code is required to unlock this series.");
+  }
   if (!couponCode?.trim()) {
     return { coupon: null as Coupon | null };
   }
@@ -1227,8 +1306,46 @@ export async function submitAttempt(payload: SubmitAttemptPayload) {
     }
   }
   const attempt = evaluateAttempt(test, payload);
-  insertAttempt(getDatabase(), attempt);
+  const db = getDatabase();
+  insertAttempt(db, attempt);
+  if (payload.userId) {
+    db.prepare("DELETE FROM live_exam_sessions WHERE user_id = ? AND test_id = ?").run(payload.userId, payload.testId);
+  }
   return attempt;
+}
+
+export async function trackLiveExamSession(userId: string, payload: TrackLiveExamSessionPayload) {
+  const db = getDatabase();
+  const user = getAllUsers(db).find((item) => item.id === userId);
+  const test = getTestsSync(db).find((item) => item.id === payload.testId);
+  if (!user || !test) {
+    throw new Error("Unable to start live exam tracking.");
+  }
+
+  const sessionId = `${userId}:${test.id}`;
+  db.prepare(`INSERT OR REPLACE INTO live_exam_sessions (id, user_id, student_name, email, year, test_id, test_title, subject, started_at, last_seen_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(sessionId, user.id, user.name, user.email, user.year || "Passout", test.id, test.title, test.subject, payload.startedAt, nowIso());
+}
+
+export async function clearLiveExamSession(userId: string, testId: string) {
+  getDatabase().prepare("DELETE FROM live_exam_sessions WHERE user_id = ? AND test_id = ?").run(userId, testId);
+}
+
+export async function createFeedback(payload: Omit<FeedbackEntry, "id" | "createdAt">) {
+  const db = getDatabase();
+  const feedback: FeedbackEntry = {
+    id: `feedback-${randomUUID()}`,
+    name: payload.name.trim(),
+    email: payload.email.trim().toLowerCase(),
+    role: payload.role,
+    rating: Math.max(1, Math.min(5, Number(payload.rating || 5))),
+    message: payload.message.trim(),
+    createdAt: nowIso()
+  };
+  db.prepare("INSERT INTO feedback_entries (id, name, email, role, rating, message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(feedback.id, feedback.name, feedback.email, feedback.role, feedback.rating, feedback.message, feedback.createdAt);
+  return feedback;
 }
 
 export async function getAccessibleTestsForUser(userId: string, filters: TestFilters = {}) {
@@ -1281,6 +1398,7 @@ export async function createContributorListing(payload: CreateContributorListing
     contributorUserId: contributor.id,
     isPublished: false,
     allowCoupons: true,
+    couponRequired: true,
     marketplace: true,
     pricePlans: payload.pricePlans.length ? payload.pricePlans : buildDefaultPlans(),
     tags: payload.tags,
@@ -1323,7 +1441,17 @@ export async function getAdminCommerceOverview() {
     contributorName: database.users.find((user) => user.id === listing.contributorUserId)?.name ?? "Contributor",
     seriesTitle: database.testSeries.find((series) => series.id === listing.seriesId)?.title ?? "Series"
   }));
-  return { users: database.users, tests: database.tests, series: database.testSeries, coupons: database.coupons, listings, purchases: database.purchases, enrollments: database.enrollments };
+  return {
+    users: database.users,
+    tests: database.tests,
+    series: database.testSeries,
+    coupons: database.coupons,
+    listings,
+    purchases: database.purchases,
+    enrollments: database.enrollments,
+    liveExamSessions: database.liveExamSessions,
+    feedbackEntries: database.feedbackEntries
+  };
 }
 
 export async function exportAttemptsCsv() {

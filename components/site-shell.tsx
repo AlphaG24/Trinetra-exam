@@ -28,11 +28,14 @@ export function SiteShell({
           <Link href="/" className="ghost-button nav-button">
             Overview
           </Link>
+          <Link href="/features" className="ghost-button nav-button">
+            Features
+          </Link>
+          <Link href="/feedback" className="ghost-button nav-button">
+            Feedback
+          </Link>
           <Link href="/student" className="ghost-button nav-button">
             Student Portal
-          </Link>
-          <Link href="/admin" className="ghost-button nav-button">
-            Admin Portal
           </Link>
         </nav>
       </header>

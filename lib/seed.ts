@@ -230,6 +230,8 @@ export const seedDatabase: Database = {
   subjects: SUBJECT_LIBRARY,
   tests: [],
   attempts: [],
+  liveExamSessions: [],
+  feedbackEntries: [],
   users: [],
   sessions: [],
   testSeries: [],

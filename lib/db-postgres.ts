@@ -18,6 +18,8 @@ import type {
   CreateSeriesPayload,
   Database,
   Enrollment,
+  FeedbackEntry,
+  LiveExamSession,
   Purchase,
   SessionRecord,
   StudentAuthPayload,
@@ -26,6 +28,7 @@ import type {
   Test,
   TestFilters,
   TestSeries,
+  TrackLiveExamSessionPayload,
   User,
   ValidityPlan
 } from "@/lib/types";
@@ -37,6 +40,7 @@ const REFERRAL_PERCENT = 0.1;
 const DEFAULT_CONTRIBUTOR_SHARE = 60;
 const HASH_PREFIX = "scrypt";
 const DEMO_EMAILS = new Set(["student@trinetra.in", "contributor@trinetra.in"]);
+const LIVE_EXAM_TTL_MS = 1000 * 90;
 
 let pool: Pool | null = null;
 let schemaReady = false;
@@ -173,6 +177,7 @@ function normalizeLoadedSeries(series: TestSeries): TestSeries {
     ...series,
     description: series.description || "",
     testIds: dedupe(series.testIds ?? []),
+    couponRequired: series.couponRequired ?? series.allowCoupons ?? false,
     pricePlans: series.pricePlans?.length ? series.pricePlans : buildDefaultPlans(),
     tags: series.tags ?? [],
     createdAt: series.createdAt || nowIso()
@@ -209,6 +214,30 @@ function normalizeLoadedEnrollment(enrollment: Enrollment): Enrollment {
     purchasedAt: enrollment.purchasedAt || nowIso(),
     status: enrollment.status || "active"
   };
+}
+
+function normalizeLoadedLiveExamSession(session: LiveExamSession): LiveExamSession {
+  return {
+    ...session,
+    lastSeenAt: session.lastSeenAt || nowIso()
+  };
+}
+
+function normalizeLoadedFeedbackEntry(entry: FeedbackEntry): FeedbackEntry {
+  return {
+    id: entry.id,
+    name: entry.name || "Anonymous",
+    email: entry.email || "",
+    role: entry.role || "other",
+    rating: Math.max(1, Math.min(5, Number(entry.rating || 5))),
+    message: entry.message || "",
+    createdAt: entry.createdAt || nowIso()
+  };
+}
+
+function pruneLiveExamSessions(state: Database) {
+  const cutoff = Date.now() - LIVE_EXAM_TTL_MS;
+  state.liveExamSessions = (state.liveExamSessions ?? []).filter((session) => new Date(session.lastSeenAt).getTime() >= cutoff);
 }
 
 function ensureAdminUser(state: Database) {
@@ -269,6 +298,8 @@ function buildInitialDatabase(): Database {
       state.enrollments = (raw.enrollments ?? []).map(normalizeLoadedEnrollment);
       state.referralLedger = raw.referralLedger ?? [];
       state.contributorListings = raw.contributorListings ?? [];
+      state.liveExamSessions = (raw.liveExamSessions ?? []).map(normalizeLoadedLiveExamSession);
+      state.feedbackEntries = (raw.feedbackEntries ?? []).map(normalizeLoadedFeedbackEntry);
     } catch {
       // Ignore malformed legacy import and continue with clean seed state.
     }
@@ -288,6 +319,8 @@ function buildInitialDatabase(): Database {
   }
 
   state.subjects = dedupe([...SUBJECT_LIBRARY, ...state.tests.map((test) => test.subject)]).sort((a, b) => a.localeCompare(b));
+  state.liveExamSessions = state.liveExamSessions ?? [];
+  state.feedbackEntries = state.feedbackEntries ?? [];
   return state;
 }
 
@@ -329,6 +362,9 @@ async function loadState(client: PoolClient, lock = false): Promise<Database> {
   state.enrollments = (state.enrollments ?? []).map(normalizeLoadedEnrollment);
   state.referralLedger = state.referralLedger ?? [];
   state.contributorListings = state.contributorListings ?? [];
+  state.liveExamSessions = (state.liveExamSessions ?? []).map(normalizeLoadedLiveExamSession);
+  state.feedbackEntries = (state.feedbackEntries ?? []).map(normalizeLoadedFeedbackEntry);
+  pruneLiveExamSessions(state);
   ensureAdminUser(state);
   return state;
 }
@@ -680,6 +716,7 @@ export async function createSeries(payload: CreateSeriesPayload, createdByUserId
       createdByUserId,
       isPublished: true,
       allowCoupons: payload.allowCoupons,
+      couponRequired: payload.couponRequired,
       marketplace: payload.marketplace,
       pricePlans: payload.pricePlans.length ? payload.pricePlans : buildDefaultPlans(),
       tags: payload.tags,
@@ -715,6 +752,9 @@ export async function createCoupon(payload: CreateCouponPayload, createdByUserId
 }
 
 function resolveCoupon(database: Database, series: TestSeries, couponCode?: string) {
+  if (series.couponRequired && !couponCode?.trim()) {
+    throw new Error("A valid coupon code is required to unlock this series.");
+  }
   if (!couponCode?.trim()) {
     return { coupon: null as Coupon | null };
   }
@@ -875,7 +915,62 @@ export async function submitAttempt(payload: SubmitAttemptPayload) {
     }
     const attempt = evaluateAttempt(test, payload);
     state.attempts.unshift(attempt);
+    if (payload.userId) {
+      state.liveExamSessions = state.liveExamSessions.filter((session) => !(session.userId === payload.userId && session.testId === payload.testId));
+    }
     return attempt;
+  });
+}
+
+export async function trackLiveExamSession(userId: string, payload: TrackLiveExamSessionPayload) {
+  return withState((state) => {
+    const user = state.users.find((item) => item.id === userId);
+    const test = state.tests.find((item) => item.id === payload.testId);
+    if (!user || !test) {
+      throw new Error("Unable to start live exam tracking.");
+    }
+
+    pruneLiveExamSessions(state);
+    const sessionId = `${userId}:${test.id}`;
+    const nextSession: LiveExamSession = {
+      id: sessionId,
+      userId: user.id,
+      studentName: user.name,
+      email: user.email,
+      year: user.year ?? "Passout",
+      testId: test.id,
+      testTitle: test.title,
+      subject: test.subject,
+      startedAt: payload.startedAt,
+      lastSeenAt: nowIso()
+    };
+
+    state.liveExamSessions = [
+      nextSession,
+      ...state.liveExamSessions.filter((session) => session.id !== sessionId)
+    ];
+  });
+}
+
+export async function clearLiveExamSession(userId: string, testId: string) {
+  return withState((state) => {
+    state.liveExamSessions = state.liveExamSessions.filter((session) => !(session.userId === userId && session.testId === testId));
+  });
+}
+
+export async function createFeedback(payload: Omit<FeedbackEntry, "id" | "createdAt">) {
+  return withState((state) => {
+    const feedback: FeedbackEntry = {
+      id: `feedback-${randomUUID()}`,
+      name: payload.name.trim(),
+      email: payload.email.trim().toLowerCase(),
+      role: payload.role,
+      rating: Math.max(1, Math.min(5, Number(payload.rating || 5))),
+      message: payload.message.trim(),
+      createdAt: nowIso()
+    };
+    state.feedbackEntries = [feedback, ...(state.feedbackEntries ?? [])];
+    return feedback;
   });
 }
 
@@ -935,6 +1030,7 @@ export async function createContributorListing(payload: CreateContributorListing
       contributorUserId: contributor.id,
       isPublished: false,
       allowCoupons: true,
+      couponRequired: true,
       marketplace: true,
       pricePlans: payload.pricePlans.length ? payload.pricePlans : buildDefaultPlans(),
       tags: payload.tags,
@@ -982,7 +1078,17 @@ export async function getAdminCommerceOverview() {
     contributorName: database.users.find((user) => user.id === listing.contributorUserId)?.name ?? "Contributor",
     seriesTitle: database.testSeries.find((series) => series.id === listing.seriesId)?.title ?? "Series"
   }));
-  return { users: database.users, tests: database.tests, series: database.testSeries, coupons: database.coupons, listings, purchases: database.purchases, enrollments: database.enrollments };
+  return {
+    users: database.users,
+    tests: database.tests,
+    series: database.testSeries,
+    coupons: database.coupons,
+    listings,
+    purchases: database.purchases,
+    enrollments: database.enrollments,
+    liveExamSessions: database.liveExamSessions,
+    feedbackEntries: database.feedbackEntries
+  };
 }
 
 export async function exportAttemptsCsv() {

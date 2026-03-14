@@ -73,6 +73,27 @@ type CommerceOverview = {
   }>;
   purchases: Purchase[];
   enrollments: Array<{ id: string }>;
+  feedbackEntries: Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: "student" | "parent" | "teacher" | "other";
+    rating: number;
+    message: string;
+    createdAt: string;
+  }>;
+  liveExamSessions: Array<{
+    id: string;
+    userId: string;
+    studentName: string;
+    email: string;
+    year: AcademicYear;
+    testId: string;
+    testTitle: string;
+    subject: string;
+    startedAt: string;
+    lastSeenAt: string;
+  }>;
 };
 
 type SeriesFormState = {
@@ -80,6 +101,7 @@ type SeriesFormState = {
   subject: string;
   description: string;
   allowCoupons: boolean;
+  couponRequired: boolean;
   marketplace: boolean;
   testIds: string[];
   tags: string;
@@ -113,7 +135,9 @@ const emptyCommerce: CommerceOverview = {
   coupons: [],
   listings: [],
   purchases: [],
-  enrollments: []
+  enrollments: [],
+  feedbackEntries: [],
+  liveExamSessions: []
 };
 
 function buildDefaultPlanState(): ValidityPlan[] {
@@ -126,6 +150,7 @@ function buildSeriesForm(subjects: string[]): SeriesFormState {
     subject: subjects[0] ?? "",
     description: "",
     allowCoupons: true,
+    couponRequired: true,
     marketplace: false,
     testIds: [],
     tags: "",
@@ -209,6 +234,20 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       ignore = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!authenticated) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      void refreshDashboard();
+    }, 15000);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [authenticated]);
 
   async function refreshDashboard() {
     const [testsResponse, commerceResponse] = await Promise.all([
@@ -467,6 +506,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         description: seriesForm.description,
         testIds: seriesForm.testIds,
         allowCoupons: seriesForm.allowCoupons,
+        couponRequired: seriesForm.couponRequired,
         marketplace: seriesForm.marketplace,
         pricePlans: seriesForm.pricePlans,
         tags: seriesForm.tags.split(",").map((item) => item.trim()).filter(Boolean)
@@ -629,12 +669,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           </label>
           <button className="primary-button" type="submit">Unlock Dashboard</button>
         </form>
-        <div className="feature-card compact-stack">
-          <strong>First-time setup</strong>
-          <p>Create the admin account through environment variables before deployment.</p>
-          <p>Use `TRINETRA_ADMIN_EMAIL` and `TRINETRA_ADMIN_PASSWORD` on Render or your hosting panel.</p>
-        </div>
-        {message ? <p className="status-text error-text">{message}</p> : null}
+        {message ? <div className={`alert-banner ${resolveAlertTone(message)}`}>{message}</div> : null}
       </section>
     );
   }
@@ -652,11 +687,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             <button className="ghost-button" type="button" onClick={handleLogout}>Logout</button>
           </div>
         </div>
-        {message ? <p className="status-text">{message}</p> : null}
+        {message ? <div className={`alert-banner ${resolveAlertTone(message)}`}>{message}</div> : null}
         <section className="summary-strip motion-rise motion-delay-1">
           <article className="summary-tile"><span className="summary-label">Managed Tests</span><strong>{tests.length}</strong><p>Parsed and manual tests are stored server-side.</p></article>
           <article className="summary-tile"><span className="summary-label">Paid Series</span><strong>{commerce.series.length}</strong><p>Admin-set plans support 1, 2, 3, 6, and 12 month validity.</p></article>
-          <article className="summary-tile"><span className="summary-label">Attempts Export</span><strong>{commerce.purchases.length}</strong><p>Student performance can be downloaded as CSV and opened directly in Excel.</p></article>
+          <article className="summary-tile"><span className="summary-label">Feedback Inbox</span><strong>{commerce.feedbackEntries.length}</strong><p>Messages from students, teachers, and testers are saved here for review.</p></article>
         </section>
         <div className="section-grid admin-grid motion-rise motion-delay-2">
           <form className="panel panel-inset stack-form" onSubmit={createTest}>
@@ -714,11 +749,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             <label>Description<textarea value={seriesForm.description} onChange={(event) => setSeriesForm((current) => ({ ...current, description: event.target.value }))} rows={3} required /></label>
             <label>Tags<input value={seriesForm.tags} onChange={(event) => setSeriesForm((current) => ({ ...current, tags: event.target.value }))} placeholder="compiler, premium, gate" /></label>
             <div className="check-grid">{tests.filter((test) => test.questions.length > 0).map((test) => <label className="toggle-card" key={test.id}><input type="checkbox" checked={seriesForm.testIds.includes(test.id)} onChange={() => setSeriesForm((current) => ({ ...current, testIds: current.testIds.includes(test.id) ? current.testIds.filter((item) => item !== test.id) : [...current.testIds, test.id] }))} /><span>{test.title}<small>{test.subject} | {test.questions.length} questions</small></span></label>)}</div>
-            <div className="toggle-row"><label className="toggle-card"><input type="checkbox" checked={seriesForm.allowCoupons} onChange={(event) => setSeriesForm((current) => ({ ...current, allowCoupons: event.target.checked }))} /><span>Allow coupons</span></label><label className="toggle-card"><input type="checkbox" checked={seriesForm.marketplace} onChange={(event) => setSeriesForm((current) => ({ ...current, marketplace: event.target.checked }))} /><span>Marketplace ready</span></label></div>
+            <div className="toggle-row"><label className="toggle-card"><input type="checkbox" checked={seriesForm.allowCoupons} onChange={(event) => setSeriesForm((current) => ({ ...current, allowCoupons: event.target.checked, couponRequired: event.target.checked ? current.couponRequired : false }))} /><span>Allow coupons</span></label><label className="toggle-card"><input type="checkbox" checked={seriesForm.couponRequired} onChange={(event) => setSeriesForm((current) => ({ ...current, allowCoupons: event.target.checked ? true : current.allowCoupons, couponRequired: event.target.checked }))} /><span>Coupon required for unlock</span></label><label className="toggle-card"><input type="checkbox" checked={seriesForm.marketplace} onChange={(event) => setSeriesForm((current) => ({ ...current, marketplace: event.target.checked }))} /><span>Marketplace ready</span></label></div>
             <div className="pricing-grid">{seriesForm.pricePlans.map((plan, index) => <label key={plan.id}>{plan.label}<input type="number" min={0} value={plan.price} onChange={(event) => setSeriesForm((current) => ({ ...current, pricePlans: current.pricePlans.map((item, planIndex) => planIndex === index ? { ...item, price: Number(event.target.value) } : item) }))} /></label>)}</div>
             <button className="primary-button" type="submit">Create Paid Series</button>
           </form>
-          <div className="list-stack">{commerce.series.map((series) => <div className="feature-card" key={series.id}><div className="list-item-header"><div><strong>{series.title}</strong><p>{series.subject} | {series.testIds.length} tests | {series.isPublished ? "Published" : "Draft"}</p></div><button className="danger-button" type="button" onClick={() => void deleteSeriesAction(series.id, series.title)}>Delete Series</button></div><div className="badge-row">{series.pricePlans.map((plan) => <span className="chip" key={plan.id}>{plan.label}: Rs {plan.price}</span>)}</div></div>)}</div>
+          <div className="list-stack">{commerce.series.map((series) => <div className="feature-card" key={series.id}><div className="list-item-header"><div><strong>{series.title}</strong><p>{series.subject} | {series.testIds.length} tests | {series.isPublished ? "Published" : "Draft"}</p></div><button className="danger-button" type="button" onClick={() => void deleteSeriesAction(series.id, series.title)}>Delete Series</button></div><div className="badge-row">{series.couponRequired ? <span className="chip">Coupon required</span> : null}{series.pricePlans.map((plan) => <span className="chip" key={plan.id}>{plan.label}: Rs {plan.price}</span>)}</div></div>)}</div>
         </article>
 
         <article className="panel">
@@ -744,8 +779,98 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       </section>
 
       <section className="section-grid admin-grid motion-rise motion-delay-3">
+        <article className="panel">
+          <div className="panel-heading compact-heading">
+            <h3>Feedback Inbox</h3>
+            <p>Landing-page feedback from students, teachers, and testers appears here automatically.</p>
+          </div>
+          <div className="list-stack">
+            {commerce.feedbackEntries.length === 0 ? (
+              <div className="list-item">
+                <strong>No feedback received yet.</strong>
+                <p>Once someone submits the feedback form, it will appear here with role and rating.</p>
+              </div>
+            ) : (
+              commerce.feedbackEntries.slice(0, 8).map((entry) => (
+                <div className="feature-card" key={entry.id}>
+                  <div className="list-item-header">
+                    <div>
+                      <strong>{entry.name}</strong>
+                      <p>{entry.email} | {entry.role} | {entry.rating}/5</p>
+                    </div>
+                    <span className="chip">{formatAdminDateTime(entry.createdAt)}</span>
+                  </div>
+                  <p>{entry.message}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </article>
+        <article className="panel">
+          <div className="panel-heading compact-heading">
+            <h3>Response Priorities</h3>
+            <p>Use incoming feedback to sharpen login clarity, exam confidence, and result readability before the next rollout.</p>
+          </div>
+          <div className="impact-grid">
+            <div className="impact-card">
+              <strong>Login clarity</strong>
+              <p>Watch for repeated comments around auth errors, account creation, or Google sign-in confusion.</p>
+            </div>
+            <div className="impact-card">
+              <strong>Exam confidence</strong>
+              <p>Track whether the timer, submission behavior, and secure exam experience feel trustworthy to students.</p>
+            </div>
+            <div className="impact-card">
+              <strong>Result usefulness</strong>
+              <p>Look for feedback on topic analysis, question review, and whether students clearly understand what to improve next.</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section className="section-grid admin-grid motion-rise motion-delay-3">
         <article className="panel"><div className="panel-heading compact-heading"><h3>Ingestion Summary</h3><p>Files are stored on the server, then parsed into structured questions where possible.</p></div><div className="list-stack">{renderAssetGroup("Question Assets", previewAssets(questionFiles))}{renderAssetGroup("Answer / Hint Assets", previewAssets(answerFiles))}{renderAssetGroup("Folder Upload", previewAssets(folderFiles))}</div></article>
-        <article className="panel"><div className="panel-heading compact-heading"><h3>Community Snapshot</h3><p>Separate student and contributor accounts can buy, sell, and renew access independently.</p></div><div className="stats-grid"><div className="mini-stat"><strong>{commerce.users.filter((user) => user.role === "student").length}</strong><span>Students</span></div><div className="mini-stat"><strong>{commerce.users.filter((user) => user.role === "contributor").length}</strong><span>Contributors</span></div><div className="mini-stat"><strong>{commerce.coupons.length}</strong><span>Coupons</span></div><div className="mini-stat"><strong>{commerce.enrollments.length}</strong><span>Active access records</span></div></div></article>
+        <article className="panel">
+          <div className="panel-heading compact-heading">
+            <h3>Community Snapshot</h3>
+            <p>Track total enrollments and see which students are actively inside an exam window right now.</p>
+          </div>
+          <div className="stats-grid">
+            <div className="mini-stat">
+              <strong>{commerce.users.filter((user) => user.role === "student").length}</strong>
+              <span>Students</span>
+            </div>
+            <div className="mini-stat">
+              <strong>{commerce.users.filter((user) => user.role === "contributor").length}</strong>
+              <span>Contributors</span>
+            </div>
+            <div className="mini-stat">
+              <strong>{commerce.enrollments.length}</strong>
+              <span>Total enrollments</span>
+            </div>
+            <div className="mini-stat">
+              <strong>{commerce.liveExamSessions.length}</strong>
+              <span>Live exams now</span>
+            </div>
+          </div>
+          <div className="list-stack">
+            {commerce.liveExamSessions.length === 0 ? (
+              <div className="list-item">
+                <strong>No student is live in an exam right now.</strong>
+                <p>The count updates automatically while active attempts are in progress.</p>
+              </div>
+            ) : (
+              commerce.liveExamSessions.map((session) => (
+                <div className="feature-card" key={session.id}>
+                  <strong>{session.studentName}</strong>
+                  <p>{session.email} | {session.year}</p>
+                  <p>{session.testTitle} | {session.subject}</p>
+                  <p>Started: {formatAdminDateTime(session.startedAt)} | Last heartbeat: {formatAdminDateTime(session.lastSeenAt)}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </article>
       </section>
 
       <section className="panel motion-rise motion-delay-3">
@@ -826,6 +951,20 @@ function renderReviewAsset(asset: UploadedAsset | null) {
   const viewerKind = getViewerKind(asset);
   const src = `/api/admin/assets/view?path=${encodeURIComponent(asset.storedPath)}`;
   return <div className="asset-viewer-card"><div className="feature-card compact-stack"><strong>{asset.name}</strong><p>Role: {asset.detectedRole}{asset.detectionMethod ? ` | ${asset.detectionMethod}` : ""}{asset.confidence ? ` | Confidence ${asset.confidence}` : ""}</p>{asset.extractedTextPreview ? <p>Preview: {asset.extractedTextPreview}</p> : null}</div><div className="asset-viewer">{viewerKind === "pdf" ? <iframe className="asset-frame" src={src} title={asset.name} /> : null}{viewerKind === "image" ? <img className="asset-image" src={src} alt={asset.name} /> : null}{viewerKind === "other" ? <div className="feature-card"><strong>Preview unavailable.</strong><a className="secondary-button" href={src} target="_blank" rel="noreferrer">Open Asset</a></div> : null}</div></div>;
+}
+
+function formatAdminDateTime(value: string) {
+  return new Date(value).toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
+function resolveAlertTone(message: string) {
+  const normalized = message.toLowerCase();
+  return normalized.includes("invalid") || normalized.includes("unable") || normalized.includes("required") || normalized.includes("error")
+    ? "alert-error"
+    : "alert-success";
 }
 
 function getViewerKind(asset: UploadedAsset) {

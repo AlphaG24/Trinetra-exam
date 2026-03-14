@@ -92,6 +92,7 @@ export type TestSeries = {
   listingId?: string;
   isPublished: boolean;
   allowCoupons: boolean;
+  couponRequired: boolean;
   marketplace: boolean;
   pricePlans: ValidityPlan[];
   tags: string[];
@@ -225,10 +226,35 @@ export type AttemptRecord = {
   questionBreakdown: QuestionBreakdown[];
 };
 
+export type LiveExamSession = {
+  id: string;
+  userId: string;
+  studentName: string;
+  email: string;
+  year: AcademicYear;
+  testId: string;
+  testTitle: string;
+  subject: string;
+  startedAt: string;
+  lastSeenAt: string;
+};
+
+export type FeedbackEntry = {
+  id: string;
+  name: string;
+  email: string;
+  role: "student" | "parent" | "teacher" | "other";
+  rating: number;
+  message: string;
+  createdAt: string;
+};
+
 export type Database = {
   subjects: string[];
   tests: Test[];
   attempts: AttemptRecord[];
+  liveExamSessions: LiveExamSession[];
+  feedbackEntries: FeedbackEntry[];
   users: User[];
   sessions: SessionRecord[];
   testSeries: TestSeries[];
@@ -313,12 +339,18 @@ export type SubmitAttemptPayload = {
   answers: Record<string, AttemptAnswer>;
 };
 
+export type TrackLiveExamSessionPayload = {
+  testId: string;
+  startedAt: string;
+};
+
 export type CreateSeriesPayload = {
   title: string;
   subject: string;
   description: string;
   testIds: string[];
   allowCoupons: boolean;
+  couponRequired: boolean;
   marketplace: boolean;
   pricePlans: ValidityPlan[];
   tags: string[];
