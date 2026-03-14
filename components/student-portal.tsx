@@ -46,8 +46,6 @@ type ReferralSummary = {
   ledger: Array<{ id: string; amount: number; referredUser: string; createdAt: string }>;
 };
 
-const MAX_EXAM_VIOLATIONS = 2;
-
 type AuthMode = "login" | "register";
 
 type ContributorForm = {
@@ -100,7 +98,6 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [contributorForm, setContributorForm] = useState<ContributorForm>(() => buildContributorForm(subjects));
   const [exam, setExam] = useState<ExamSession | null>(null);
-  const [pendingExamStart, setPendingExamStart] = useState<Test | null>(null);
   const [result, setResult] = useState<AttemptRecord | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [loadingStorefront, setLoadingStorefront] = useState(false);
@@ -111,45 +108,10 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [calculator, setCalculator] = useState("0");
-  const [examViolations, setExamViolations] = useState(0);
-  const [fullscreenReady, setFullscreenReady] = useState(false);
   const timerTriggeredRef = useRef(false);
   const submittedRef = useRef(false);
   const loginGoogleButtonRef = useRef<HTMLDivElement | null>(null);
   const registerGoogleButtonRef = useRef<HTMLDivElement | null>(null);
-
-  async function requestSecureFullscreen() {
-    if (typeof document === "undefined") {
-      return false;
-    }
-    if (isFullscreenActive()) {
-      setFullscreenReady(true);
-      return true;
-    }
-    try {
-      await document.documentElement.requestFullscreen();
-      setFullscreenReady(true);
-      setStatus("Secure fullscreen mode enabled.");
-      return true;
-    } catch {
-      setFullscreenReady(false);
-      setStatus("Fullscreen permission is required before the exam can begin.");
-      return false;
-    }
-  }
-
-  function registerExamViolation(message: string) {
-    setExamViolations((current) => {
-      const next = current + 1;
-      setStatus(`${message} Violation ${next}/${MAX_EXAM_VIOLATIONS}.`);
-      if (next >= MAX_EXAM_VIOLATIONS && exam && !submittedRef.current) {
-        submittedRef.current = true;
-        announceAttemptSync();
-        void submitExam(resolveSecureExitMode(exam.test.submissionPolicy), { skipState: true, closeWindowAfter: true, keepalive: true });
-      }
-      return next;
-    });
-  }
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -317,8 +279,6 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
     if (!exam) {
       timerTriggeredRef.current = false;
       submittedRef.current = false;
-      setExamViolations(0);
-      setFullscreenReady(false);
       return;
     }
 
@@ -349,10 +309,7 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
       return;
     }
 
-    const preventAndWarn = (event: Event) => {
-      event.preventDefault();
-      registerExamViolation("Copy, paste, selection, or drag action blocked during the exam.");
-    };
+    const preventAndWarn = (event: Event) => event.preventDefault();
     const handleKeyDown = (event: KeyboardEvent) => {
       const blocked =
         event.key === "F12" ||
@@ -360,7 +317,7 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
         (event.ctrlKey && ["U", "S", "P", "A", "C", "V", "X"].includes(event.key.toUpperCase()));
       if (blocked) {
         event.preventDefault();
-        registerExamViolation("Restricted browser action blocked during the exam.");
+        setStatus("Restricted browser action blocked during the exam.");
       }
     };
     const handleVisibilityChange = () => {
@@ -401,7 +358,7 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
       return;
     }
 
-    setPendingExamStart(matchedTest);
+    startAttempt(matchedTest, false);
   }, [catalog, exam, isExamWindow, launchExamId, user]);
 
   useEffect(() => {
@@ -428,9 +385,6 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
     if (!isExamWindow || !exam || !user) {
       return;
     }
-
-    const baselineWidth = window.outerWidth;
-    const baselineHeight = window.outerHeight;
 
     try {
       window.focus();
@@ -468,49 +422,18 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
       void submitExam(resolveSecureExitMode(exam.test.submissionPolicy), { skipState: true, closeWindowAfter: true, keepalive: true });
     };
 
-    const handleWindowResize = () => {
-      const widthDelta = Math.abs(window.outerWidth - baselineWidth);
-      const heightDelta = Math.abs(window.outerHeight - baselineHeight);
-      if (submittedRef.current || (widthDelta < 120 && heightDelta < 120)) {
-        return;
-      }
-      submittedRef.current = true;
-      setStatus("Exam window size changed. Submitting your paper automatically.");
-      announceAttemptSync();
-      void submitExam(resolveSecureExitMode(exam.test.submissionPolicy), { skipState: true, closeWindowAfter: true, keepalive: true });
-    };
-
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pagehide", handlePageExit);
     window.addEventListener("beforeunload", handlePageExit);
     window.addEventListener("blur", handleWindowBlur);
-    window.addEventListener("resize", handleWindowResize);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pagehide", handlePageExit);
       window.removeEventListener("beforeunload", handlePageExit);
       window.removeEventListener("blur", handleWindowBlur);
-      window.removeEventListener("resize", handleWindowResize);
     };
   }, [exam, isExamWindow, user]);
-
-  useEffect(() => {
-    if (!isExamWindow) {
-      return;
-    }
-
-    const handleFullscreenChange = () => {
-      const active = isFullscreenActive();
-      setFullscreenReady(active);
-      if (exam && !active && !submittedRef.current) {
-        registerExamViolation("Fullscreen mode was exited.");
-      }
-    };
-
-    document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
-  }, [exam, isExamWindow]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -840,7 +763,7 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
   const currentQuestion = exam ? exam.test.questions[exam.currentQuestionIndex] : null;
   const currentResponse = currentQuestion && exam ? exam.answers[currentQuestion.id] : undefined;
   const examLocked = Boolean(exam && exam.remainingSeconds === 0 && exam.test.submissionPolicy === "manual");
-  const examSection = exam && currentQuestion ? <section className="exam-shell motion-rise motion-delay-2"><div className="exam-header"><div><p className="eyebrow">Live Exam</p><h2>{exam.test.title}</h2><p className="muted">{exam.test.subject} | {exam.test.questions.length} questions | {sumMarks(exam.test)} marks</p></div><div className="exam-status-strip"><div className="timer-card"><span>Time Left</span><strong>{formatDuration(exam.remainingSeconds)}</strong><p className="muted">Submission: {exam.test.submissionPolicy}</p></div><div className={`violation-card ${examViolations > 0 ? "warning" : ""}`}><span>Security Violations</span><strong>{examViolations} / {MAX_EXAM_VIOLATIONS}</strong><p className="muted">{fullscreenReady ? "Fullscreen active" : "Fullscreen required"}</p></div></div></div><div className="exam-layout"><aside className="panel palette-panel"><div className="panel-heading compact-heading"><h3>Question Palette</h3></div><div className="palette-grid">{exam.test.questions.map((question, index) => { const state = exam.questionState[question.id]; const answered = isAnswered(exam.answers[question.id]); let className = ""; if (state.markedForReview && answered) { className = "review-answered"; } else if (state.markedForReview) { className = "review"; } else if (answered) { className = "answered"; } else if (state.visited) { className = "seen"; } if (index === exam.currentQuestionIndex) { className = `${className} current`.trim(); } return <button className={`palette-button ${className}`} key={question.id} type="button" onClick={() => jumpToQuestion(index)} disabled={examLocked}>{index + 1}</button>; })}</div><div className="legend"><span><i className="legend-box current-box" /> Current</span><span><i className="legend-box answered-box" /> Answered</span><span><i className="legend-box review-box" /> Marked</span><span><i className="legend-box review-answered-box" /> Review + Answered</span><span><i className="legend-box seen-box" /> Seen</span></div><div className="panel-heading compact-heading calculator-heading"><h3>Scientific Calculator</h3></div><Calculator value={calculator} onChange={setCalculator} /></aside><section className="panel exam-panel"><div className="exam-watermark">{user?.email} | {user?.name}</div><div className="question-meta"><span>Question {exam.currentQuestionIndex + 1} of {exam.test.questions.length}</span><span className="badge">{currentQuestion.type}</span><span className="badge subtle-badge">{currentQuestion.topic}</span><span className="badge subtle-badge">{currentQuestion.marks} marks{currentQuestion.negativeMarks ? ` | -${currentQuestion.negativeMarks}` : ""}</span></div>{examLocked ? <div className="feature-card"><strong>Time expired.</strong><p>Your answers are locked. Use final submit to complete your paper.</p></div> : null}<div className="question-prompt">{currentQuestion.prompt}</div><div className="response-form"><QuestionInput question={currentQuestion} response={currentResponse} onChange={updateCurrentResponse} disabled={examLocked} /></div><div className="exam-actions"><button className="ghost-button" type="button" onClick={() => moveQuestion(-1)} disabled={examLocked}>Previous</button><button className="ghost-button" type="button" onClick={clearResponse} disabled={examLocked}>Clear Response</button><button className="secondary-button" type="button" onClick={() => moveQuestion(1, true)} disabled={examLocked}>Mark for Review &amp; Next</button><button className="primary-button" type="button" onClick={() => moveQuestion(1, false)} disabled={examLocked}>Save &amp; Next</button></div><div className="submit-row">{exam.test.submissionPolicy !== "automatic" ? <button className="danger-button" type="button" onClick={() => void submitExam("manual")} disabled={submitting}>{submitting ? "Submitting..." : examLocked ? "Final Submit" : "Submit Test"}</button> : <div className="feature-card compact-stack"><strong>Automatic submission enabled.</strong><p>You can answer until the timer ends. The paper will submit automatically at timeout.</p></div>}<p className="muted">{exam.test.submissionPolicy === "both" ? "Manual submit is available and auto-submit will happen at timeout." : exam.test.submissionPolicy === "automatic" ? "This paper submits automatically when the timer reaches zero." : "This paper locks at timeout and waits for final manual confirmation."}</p></div></section></div></section> : null;
+  const examSection = exam && currentQuestion ? <section className="exam-shell motion-rise motion-delay-2"><div className="exam-header"><div><p className="eyebrow">Live Exam</p><h2>{exam.test.title}</h2><p className="muted">{exam.test.subject} | {exam.test.questions.length} questions | {sumMarks(exam.test)} marks</p></div><div className="timer-card"><span>Time Left</span><strong>{formatDuration(exam.remainingSeconds)}</strong><p className="muted">Submission: {exam.test.submissionPolicy}</p></div></div><div className="exam-layout"><aside className="panel palette-panel"><div className="panel-heading compact-heading"><h3>Question Palette</h3></div><div className="palette-grid">{exam.test.questions.map((question, index) => { const state = exam.questionState[question.id]; const answered = isAnswered(exam.answers[question.id]); let className = ""; if (state.markedForReview && answered) { className = "review-answered"; } else if (state.markedForReview) { className = "review"; } else if (answered) { className = "answered"; } else if (state.visited) { className = "seen"; } if (index === exam.currentQuestionIndex) { className = `${className} current`.trim(); } return <button className={`palette-button ${className}`} key={question.id} type="button" onClick={() => jumpToQuestion(index)} disabled={examLocked}>{index + 1}</button>; })}</div><div className="legend"><span><i className="legend-box current-box" /> Current</span><span><i className="legend-box answered-box" /> Answered</span><span><i className="legend-box review-box" /> Marked</span><span><i className="legend-box review-answered-box" /> Review + Answered</span><span><i className="legend-box seen-box" /> Seen</span></div><div className="panel-heading compact-heading calculator-heading"><h3>Scientific Calculator</h3></div><Calculator value={calculator} onChange={setCalculator} /></aside><section className="panel exam-panel"><div className="exam-watermark">{user?.email} | {user?.name}</div><div className="question-meta"><span>Question {exam.currentQuestionIndex + 1} of {exam.test.questions.length}</span><span className="badge">{currentQuestion.type}</span><span className="badge subtle-badge">{currentQuestion.topic}</span><span className="badge subtle-badge">{currentQuestion.marks} marks{currentQuestion.negativeMarks ? ` | -${currentQuestion.negativeMarks}` : ""}</span></div>{examLocked ? <div className="feature-card"><strong>Time expired.</strong><p>Your answers are locked. Use final submit to complete your paper.</p></div> : null}<div className="question-prompt">{currentQuestion.prompt}</div><div className="response-form"><QuestionInput question={currentQuestion} response={currentResponse} onChange={updateCurrentResponse} disabled={examLocked} /></div><div className="exam-actions"><button className="ghost-button" type="button" onClick={() => moveQuestion(-1)} disabled={examLocked}>Previous</button><button className="ghost-button" type="button" onClick={clearResponse} disabled={examLocked}>Clear Response</button><button className="secondary-button" type="button" onClick={() => moveQuestion(1, true)} disabled={examLocked}>Mark for Review &amp; Next</button><button className="primary-button" type="button" onClick={() => moveQuestion(1, false)} disabled={examLocked}>Save &amp; Next</button></div><div className="submit-row">{exam.test.submissionPolicy !== "automatic" ? <button className="danger-button" type="button" onClick={() => void submitExam("manual")} disabled={submitting}>{submitting ? "Submitting..." : examLocked ? "Final Submit" : "Submit Test"}</button> : <div className="feature-card compact-stack"><strong>Automatic submission enabled.</strong><p>You can answer until the timer ends. The paper will submit automatically at timeout.</p></div>}<p className="muted">{exam.test.submissionPolicy === "both" ? "Manual submit is available and auto-submit will happen at timeout." : exam.test.submissionPolicy === "automatic" ? "This paper submits automatically when the timer reaches zero." : "This paper locks at timeout and waits for final manual confirmation."}</p></div></section></div></section> : null;
   const resultSection = result ? <section className="page-stack"><section className="section-grid result-grid"><article className="panel"><div className="panel-heading compact-heading"><h2>Result Summary</h2><p>{result.studentName} | {result.subject} | {result.year} | {formatDateTime(result.completedAt)}</p></div><div className="stats-grid"><div className="mini-stat"><strong>{formatNumber(result.score)} / {result.totalMarks}</strong><span>Score</span></div><div className="mini-stat"><strong>{result.correctCount}</strong><span>Correct</span></div><div className="mini-stat"><strong>{result.answeredCount}</strong><span>Answered</span></div><div className="mini-stat"><strong>{formatDuration(result.timeSpentSeconds)}</strong><span>Time Spent</span></div></div></article><article className="panel"><div className="panel-heading compact-heading"><h3>AI Topic Analysis</h3><p>Weak topics are derived from the submitted answers and test metadata.</p></div><div className="list-stack">{result.aiAnalysis.map((entry) => <div className="analysis-card" key={`${result.attemptId}-${entry.topic}`}><strong>{entry.topic}</strong><p>{entry.summary}</p><p>{entry.recommendation}</p></div>)}</div></article></section><section className="panel motion-rise motion-delay-3"><div className="panel-heading compact-heading"><h3>Question Review</h3><p>Every response is checked using the configured GATE-style marking scheme.</p></div><div className="list-stack">{result.questionBreakdown.map((item) => <div className="review-card" key={`${result.attemptId}-${item.questionId}`}><strong>Q{item.questionNumber} | {item.topic} | {item.type}</strong><p>{item.prompt}</p><p className={`review-status status-${item.status}`}>{item.status.toUpperCase()} | Marks {item.marksAwarded >= 0 ? "+" : ""}{formatNumber(item.marksAwarded)}</p><p>Your response: {formatResponse(item.response)}</p><p>Correct answer: {formatResponse(item.correctAnswer)}</p></div>)}</div></section></section> : null;
 
   if (loadingSession) {
@@ -872,33 +795,6 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
   }
 
   if (isExamWindow && !exam && !result) {
-    if (pendingExamStart) {
-      return (
-        <section className="panel motion-rise motion-delay-2 exam-window-shell">
-          <div className="panel-heading compact-heading">
-            <h2>Enter Secure Exam Mode</h2>
-            <p>{pendingExamStart.title} will start only after fullscreen mode is enabled.</p>
-          </div>
-          {status ? <div className={`alert-banner ${resolvePortalAlertTone(status)}`}>{status}</div> : null}
-          <div className="feature-card compact-stack">
-            <strong>Security rules</strong>
-            <p>Changing tab, hiding the window, resizing the exam popup, or repeated blocked actions can submit the paper automatically.</p>
-          </div>
-          <div className="hero-actions">
-            <button className="primary-button" type="button" onClick={async () => {
-              const ready = await requestSecureFullscreen();
-              if (!ready) {
-                return;
-              }
-              setPendingExamStart(null);
-              startAttempt(pendingExamStart, false);
-            }}>
-              Enter Fullscreen And Start
-            </button>
-          </div>
-        </section>
-      );
-    }
     return (
       <section className="panel motion-rise motion-delay-2 exam-window-shell">
         <div className="panel-heading compact-heading">
@@ -1079,10 +975,6 @@ function buildAttemptPayload(exam: ExamSession, user: User, mode: "manual" | "au
     submissionMode: mode,
     answers: exam.answers
   };
-}
-
-function isFullscreenActive() {
-  return typeof document !== "undefined" && Boolean(document.fullscreenElement);
 }
 
 function submitAttemptKeepalive(exam: ExamSession, user: User, mode: "manual" | "auto") {
