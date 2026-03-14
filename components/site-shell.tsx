@@ -37,6 +37,9 @@ export function SiteShell({
           <Link href="/student" className="ghost-button nav-button">
             Student Portal
           </Link>
+          <Link href="/admin" className="secondary-button nav-button">
+            Admin Login
+          </Link>
         </nav>
       </header>
       {children}

@@ -39,7 +39,7 @@ export default function FeedbackPage() {
           <div className="panel-heading">
             <div>
               <p className="eyebrow">Send Feedback</p>
-              <h3>Your message goes directly into the admin dashboard</h3>
+              <h3>Your message is saved for platform improvement</h3>
             </div>
           </div>
           <FeedbackForm />

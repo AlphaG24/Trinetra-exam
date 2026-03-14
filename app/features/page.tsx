@@ -35,16 +35,16 @@ export default async function FeaturesPage() {
               <p>Students only see tests mapped to their academic year or to all-year visibility.</p>
             </div>
             <div className="feature-card">
-              <h4>Admin Review Workflow</h4>
-              <p>PDF/PNG ingestion can be reviewed and corrected before students ever see a paper.</p>
+              <h4>Focused Paper Interface</h4>
+              <p>Questions are shown in a calm, exam-style layout so students can stay locked in on solving, not navigation.</p>
             </div>
             <div className="feature-card">
               <h4>Progress Memory</h4>
               <p>Scores, time spent, answered count, and topic breakdowns are preserved per account.</p>
             </div>
             <div className="feature-card">
-              <h4>Teacher-Friendly Export</h4>
-              <p>Attempts can be exported as CSV for offline Excel analysis and manual review.</p>
+              <h4>Clear Result Review</h4>
+              <p>After submission, students can quickly see score, answered count, time spent, and topic-level weak areas.</p>
             </div>
           </div>
         </article>
@@ -62,8 +62,8 @@ export default async function FeaturesPage() {
               <p>No hard question cap. Each paper can carry the number of questions you actually need.</p>
             </div>
             <div className="impact-card">
-              <strong>Separate admin and student flows</strong>
-              <p>Students stay in a cleaner portal while test management remains isolated.</p>
+              <strong>Built for repeat practice</strong>
+              <p>Students can attempt again, compare performance, and build confidence across multiple mocks.</p>
             </div>
           </div>
           <div className="hero-actions">

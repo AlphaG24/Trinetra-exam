@@ -124,7 +124,7 @@ export default async function HomePage() {
             </div>
             <div className="impact-card">
               <strong>Feedback Page</strong>
-              <p>Students and teachers can share what feels confusing or impressive without entering the portal first.</p>
+              <p>Students can share what feels confusing or impressive without entering the portal first.</p>
             </div>
           </div>
           <div className="hero-actions">
