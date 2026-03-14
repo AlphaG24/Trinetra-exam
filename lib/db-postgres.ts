@@ -211,6 +211,32 @@ function normalizeLoadedEnrollment(enrollment: Enrollment): Enrollment {
   };
 }
 
+function ensureAdminUser(state: Database) {
+  const adminEmail = process.env.TRINETRA_ADMIN_EMAIL?.trim();
+  const adminPassword = process.env.TRINETRA_ADMIN_PASSWORD;
+
+  if (!adminEmail || !adminPassword) {
+    return false;
+  }
+
+  if (state.users.some((user) => user.role === "admin" && normalizeString(user.email) === normalizeString(adminEmail))) {
+    return false;
+  }
+
+  state.users.push({
+    id: `user-${randomUUID()}`,
+    email: adminEmail,
+    password: hashPassword(adminPassword),
+    name: process.env.TRINETRA_ADMIN_NAME || "Trinetra Admin",
+    role: "admin",
+    referralCode: "TRIADMIN",
+    walletBalance: 0,
+    createdAt: nowIso()
+  });
+
+  return true;
+}
+
 function buildInitialDatabase(): Database {
   const state = clone(seedDatabase);
 
@@ -303,6 +329,7 @@ async function loadState(client: PoolClient, lock = false): Promise<Database> {
   state.enrollments = (state.enrollments ?? []).map(normalizeLoadedEnrollment);
   state.referralLedger = state.referralLedger ?? [];
   state.contributorListings = state.contributorListings ?? [];
+  ensureAdminUser(state);
   return state;
 }
 
