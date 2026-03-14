@@ -38,7 +38,7 @@ const DATA_DIR = path.join(process.cwd(), "data");
 const SQLITE_PATH = path.join(DATA_DIR, "trinetra.sqlite");
 const LEGACY_JSON_PATH = path.join(DATA_DIR, "trinetra-db.json");
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
-const REFERRAL_PERCENT = 0.1;
+const REFERRAL_SIGNUP_BONUS = 10;
 const DEFAULT_CONTRIBUTOR_SHARE = 60;
 const HASH_PREFIX = "scrypt";
 const DEMO_EMAILS = new Set(["student@trinetra.in", "contributor@trinetra.in"]);
@@ -259,6 +259,7 @@ function getDatabase() {
       access_email TEXT NOT NULL,
       base_price REAL NOT NULL,
       discount_amount REAL NOT NULL,
+      wallet_applied_amount REAL NOT NULL DEFAULT 0,
       final_price REAL NOT NULL,
       coupon_code TEXT,
       referral_benefit_amount REAL NOT NULL,
@@ -303,6 +304,9 @@ function getDatabase() {
   } catch {}
   try {
     database.exec(`ALTER TABLE test_series ADD COLUMN coupon_required INTEGER NOT NULL DEFAULT 0`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE purchases ADD COLUMN wallet_applied_amount REAL NOT NULL DEFAULT 0`);
   } catch {}
 
   bootstrapDatabase(database);
@@ -497,6 +501,7 @@ function normalizePurchase(purchase: Partial<Purchase>): Purchase {
     accessEmail: purchase.accessEmail || "",
     basePrice: purchase.basePrice || 0,
     discountAmount: purchase.discountAmount || 0,
+    walletAppliedAmount: purchase.walletAppliedAmount || 0,
     finalPrice: purchase.finalPrice || 0,
     couponCode: purchase.couponCode,
     referralBenefitAmount: purchase.referralBenefitAmount || 0,
@@ -570,9 +575,9 @@ function insertCoupon(db: DatabaseSync, coupon: Coupon) {
 }
 
 function insertPurchase(db: DatabaseSync, purchase: Purchase) {
-  db.prepare(`INSERT OR REPLACE INTO purchases (id, user_id, series_id, plan_id, access_email, base_price, discount_amount, final_price, coupon_code, referral_benefit_amount, contributor_earning_amount, contributor_user_id, paid_at, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(purchase.id, purchase.userId, purchase.seriesId, purchase.planId, purchase.accessEmail, purchase.basePrice, purchase.discountAmount, purchase.finalPrice, purchase.couponCode || null, purchase.referralBenefitAmount, purchase.contributorEarningAmount, purchase.contributorUserId || null, purchase.paidAt, purchase.status);
+  db.prepare(`INSERT OR REPLACE INTO purchases (id, user_id, series_id, plan_id, access_email, base_price, discount_amount, wallet_applied_amount, final_price, coupon_code, referral_benefit_amount, contributor_earning_amount, contributor_user_id, paid_at, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(purchase.id, purchase.userId, purchase.seriesId, purchase.planId, purchase.accessEmail, purchase.basePrice, purchase.discountAmount, purchase.walletAppliedAmount, purchase.finalPrice, purchase.couponCode || null, purchase.referralBenefitAmount, purchase.contributorEarningAmount, purchase.contributorUserId || null, purchase.paidAt, purchase.status);
 }
 
 function insertEnrollment(db: DatabaseSync, enrollment: Enrollment) {
@@ -666,6 +671,7 @@ function mapPurchase(row: Record<string, unknown>): Purchase {
     accessEmail: String(row.access_email),
     basePrice: Number(row.base_price),
     discountAmount: Number(row.discount_amount),
+    walletAppliedAmount: Number(row.wallet_applied_amount || 0),
     finalPrice: Number(row.final_price),
     couponCode: row.coupon_code ? String(row.coupon_code) : undefined,
     referralBenefitAmount: Number(row.referral_benefit_amount),
@@ -912,6 +918,7 @@ export async function registerUser(payload: StudentRegisterPayload): Promise<Use
     throw new Error("Referral code not found.");
   }
 
+  const referrer = referralCandidate ? users.find((item) => item.referralCode === referralCandidate) : undefined;
   const user: User = {
     id: `user-${randomUUID()}`,
     email: payload.email.trim(),
@@ -921,11 +928,18 @@ export async function registerUser(payload: StudentRegisterPayload): Promise<Use
     year: payload.year,
     referralCode: createReferralCode(payload.name, users.map((item) => item.referralCode)),
     referredByCode: referralCandidate,
-    walletBalance: 0,
+    walletBalance: referrer ? REFERRAL_SIGNUP_BONUS : 0,
     createdAt: nowIso()
   };
 
   insertUser(db, user);
+  if (referrer) {
+    insertUser(db, { ...referrer, walletBalance: roundCurrency(referrer.walletBalance + REFERRAL_SIGNUP_BONUS) });
+    db.prepare("INSERT INTO referral_ledger (id, referrer_user_id, referred_user_id, purchase_id, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(`ledger-${randomUUID()}`, referrer.id, user.id, `signup-bonus-${user.id}`, REFERRAL_SIGNUP_BONUS, user.createdAt);
+    db.prepare("INSERT INTO referral_ledger (id, referrer_user_id, referred_user_id, purchase_id, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(`ledger-${randomUUID()}`, user.id, referrer.id, `signup-bonus-${user.id}`, REFERRAL_SIGNUP_BONUS, user.createdAt);
+  }
   return mapUser(db.prepare("SELECT * FROM users WHERE id = ?").get(user.id) as Record<string, unknown>);
 }
 
@@ -953,6 +967,7 @@ export async function authenticateOrCreateGoogleUser(payload: { email: string; n
     throw new Error("Referral code not found.");
   }
 
+  const referrer = referralCandidate ? users.find((item) => item.referralCode === referralCandidate) : undefined;
   const user: User = {
     id: `user-${randomUUID()}`,
     email: payload.email.trim(),
@@ -962,11 +977,18 @@ export async function authenticateOrCreateGoogleUser(payload: { email: string; n
     year: payload.year,
     referralCode: createReferralCode(payload.name, users.map((item) => item.referralCode)),
     referredByCode: referralCandidate,
-    walletBalance: 0,
+    walletBalance: referrer ? REFERRAL_SIGNUP_BONUS : 0,
     createdAt: nowIso()
   };
 
   insertUser(db, user);
+  if (referrer) {
+    insertUser(db, { ...referrer, walletBalance: roundCurrency(referrer.walletBalance + REFERRAL_SIGNUP_BONUS) });
+    db.prepare("INSERT INTO referral_ledger (id, referrer_user_id, referred_user_id, purchase_id, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(`ledger-${randomUUID()}`, referrer.id, user.id, `signup-bonus-${user.id}`, REFERRAL_SIGNUP_BONUS, user.createdAt);
+    db.prepare("INSERT INTO referral_ledger (id, referrer_user_id, referred_user_id, purchase_id, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(`ledger-${randomUUID()}`, user.id, referrer.id, `signup-bonus-${user.id}`, REFERRAL_SIGNUP_BONUS, user.createdAt);
+  }
   return mapUser(db.prepare("SELECT * FROM users WHERE id = ?").get(user.id) as Record<string, unknown>);
 }
 
@@ -1183,6 +1205,7 @@ export type PurchaseCalculation = {
   coupon: Coupon | null;
   basePrice: number;
   discountAmount: number;
+  walletAppliedAmount: number;
   finalPrice: number;
   contributorEarningAmount: number;
   referralBenefitAmount: number;
@@ -1208,18 +1231,20 @@ export async function calculatePurchase(userId: string, payload: CreatePurchaseP
   if (coupon) {
     discountAmount = coupon.type === "waive" ? basePrice : coupon.type === "fixed" ? Math.min(basePrice, roundCurrency(coupon.value)) : roundCurrency((basePrice * coupon.value) / 100);
   }
-  const finalPrice = Math.max(0, roundCurrency(basePrice - discountAmount));
+  const discountedPrice = Math.max(0, roundCurrency(basePrice - discountAmount));
+  const walletAppliedAmount = Math.min(roundCurrency(user.walletBalance), discountedPrice);
+  const finalPrice = Math.max(0, roundCurrency(discountedPrice - walletAppliedAmount));
   const listing = database.contributorListings.find((item) => item.seriesId === series.id && item.status === "approved");
   const contributorSharePercent = listing?.revenueSharePercent ?? (series.marketplace ? DEFAULT_CONTRIBUTOR_SHARE : 0);
   const contributorEarningAmount = series.contributorUserId ? roundCurrency((finalPrice * contributorSharePercent) / 100) : 0;
-  const referralBenefitAmount = user.referredByCode ? roundCurrency(finalPrice * REFERRAL_PERCENT) : 0;
-  return { user, series, plan, coupon, basePrice, discountAmount, finalPrice, contributorEarningAmount, referralBenefitAmount };
+  const referralBenefitAmount = 0;
+  return { user, series, plan, coupon, basePrice, discountAmount, walletAppliedAmount, finalPrice, contributorEarningAmount, referralBenefitAmount };
 }
 
 export async function createPurchase(userId: string, payload: CreatePurchasePayload) {
   const db = getDatabase();
   const database = await readDb();
-  const { user, series, plan, coupon, basePrice, discountAmount, finalPrice, contributorEarningAmount, referralBenefitAmount } = await calculatePurchase(userId, payload);
+  const { user, series, plan, coupon, basePrice, discountAmount, walletAppliedAmount, finalPrice, contributorEarningAmount, referralBenefitAmount } = await calculatePurchase(userId, payload);
 
   const purchase = normalizePurchase({
     id: `purchase-${randomUUID()}`,
@@ -1229,6 +1254,7 @@ export async function createPurchase(userId: string, payload: CreatePurchasePayl
     accessEmail: user.email,
     basePrice,
     discountAmount,
+    walletAppliedAmount,
     finalPrice,
     couponCode: coupon?.code,
     referralBenefitAmount,
@@ -1262,16 +1288,12 @@ export async function createPurchase(userId: string, payload: CreatePurchasePayl
 
   insertPurchase(db, purchase);
   insertEnrollment(db, enrollment);
+  if (walletAppliedAmount > 0) {
+    insertUser(db, { ...user, walletBalance: roundCurrency(Math.max(0, user.walletBalance - walletAppliedAmount)) });
+  }
 
   if (coupon) {
     insertCoupon(db, { ...coupon, usedCount: coupon.usedCount + 1 });
-  }
-  if (user.referredByCode && referralBenefitAmount > 0) {
-    const referrer = database.users.find((item) => item.referralCode === user.referredByCode);
-    if (referrer) {
-      insertUser(db, { ...referrer, walletBalance: roundCurrency(referrer.walletBalance + referralBenefitAmount) });
-      db.prepare("INSERT INTO referral_ledger (id, referrer_user_id, referred_user_id, purchase_id, amount, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(`ledger-${randomUUID()}`, referrer.id, user.id, purchase.id, referralBenefitAmount, purchase.paidAt);
-    }
   }
   if (series.contributorUserId && contributorEarningAmount > 0) {
     const contributor = database.users.find((item) => item.id === series.contributorUserId);

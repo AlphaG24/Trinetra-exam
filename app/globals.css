@@ -159,6 +159,24 @@ h4 {
   grid-template-columns: 1fr 1fr;
 }
 
+.student-dashboard-layout {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.student-sidebar,
+.student-main {
+  display: grid;
+  gap: 18px;
+}
+
+.student-sticky-panel {
+  position: sticky;
+  top: 20px;
+}
+
 .hero-card,
 .panel,
 .exam-header {
@@ -516,6 +534,7 @@ textarea {
   .student-grid,
   .admin-grid,
   .result-grid,
+  .student-dashboard-layout,
   .exam-layout,
   .stats-grid,
   .review-workspace {
@@ -551,6 +570,10 @@ textarea {
   .two-column,
   .palette-grid {
     grid-template-columns: 1fr;
+  }
+
+  .student-sticky-panel {
+    position: static;
   }
 }
 

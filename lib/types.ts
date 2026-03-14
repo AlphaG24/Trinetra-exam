@@ -154,6 +154,7 @@ export type Purchase = {
   accessEmail: string;
   basePrice: number;
   discountAmount: number;
+  walletAppliedAmount: number;
   finalPrice: number;
   couponCode?: string;
   referralBenefitAmount: number;
