@@ -2,6 +2,8 @@ import Link from "next/link";
 import { SiteShell } from "@/components/site-shell";
 import { getSubjects, getTests } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const [subjects, tests] = await Promise.all([getSubjects(), getTests()]);
   const totalQuestions = tests.reduce((sum, test) => sum + test.questions.length, 0);

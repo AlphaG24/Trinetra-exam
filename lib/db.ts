@@ -1,10 +1,10 @@
+import * as postgresDb from "@/lib/db-postgres";
+import * as sqliteDb from "@/lib/db-sqlite";
+
 type DbModule = typeof import("@/lib/db-sqlite");
 
 function getImpl(): DbModule {
-  if (process.env.DATABASE_URL) {
-    return require("@/lib/db-postgres") as typeof import("@/lib/db-postgres");
-  }
-  return require("@/lib/db-sqlite") as typeof import("@/lib/db-sqlite");
+  return process.env.DATABASE_URL ? (postgresDb as DbModule) : sqliteDb;
 }
 
 export type PurchaseCalculation = import("@/lib/db-sqlite").PurchaseCalculation;

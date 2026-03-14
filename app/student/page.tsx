@@ -2,6 +2,8 @@ import { SiteShell } from "@/components/site-shell";
 import { StudentPortal } from "@/components/student-portal";
 import { getSubjects } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export default async function StudentPage() {
   const subjects = await getSubjects();
 
