@@ -177,6 +177,11 @@ h4 {
   top: 20px;
 }
 
+.exam-window-shell {
+  width: min(100%, 100vw - 24px);
+  max-width: none;
+}
+
 .hero-card,
 .panel,
 .exam-header {
@@ -365,6 +370,13 @@ textarea {
   align-items: center;
 }
 
+.exam-status-strip {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
 .timer-card {
   min-width: 170px;
   text-align: center;
@@ -378,6 +390,26 @@ textarea {
   margin-top: 6px;
   font-size: 1.8rem;
   font-family: Consolas, monospace;
+}
+
+.violation-card {
+  min-width: 180px;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(10, 124, 134, 0.12), rgba(236, 251, 249, 0.96));
+  border: 1px solid rgba(10, 124, 134, 0.16);
+}
+
+.violation-card.warning {
+  background: linear-gradient(135deg, rgba(214, 70, 58, 0.14), rgba(255, 242, 238, 0.98));
+  border-color: rgba(162, 50, 40, 0.22);
+}
+
+.violation-card strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 1.5rem;
+  font-family: "Franklin Gothic Demi", "Gill Sans", sans-serif;
 }
 
 .exam-layout {
