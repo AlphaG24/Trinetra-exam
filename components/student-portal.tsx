@@ -772,19 +772,24 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
 
   if (!user) {
     return (
-      <section className="section-grid motion-rise motion-delay-2">
-        <article className="panel narrow-panel auth-card auth-card-student">
-          <div className="panel-heading compact-heading">
-            <div>
-              <h2>Sign in required</h2>
-              <p>Login first to view your tests, attempts, and purchases.</p>
-            </div>
-          </div>
-          <div className="stack-form">
-            <a className="primary-button" href="/login?next=%2Fstudent">Go To Login</a>
-          </div>
-          {status ? <div className={`alert-banner ${resolvePortalAlertTone(status)}`}>{status}</div> : null}
+      <section className="section-grid auth-split motion-rise motion-delay-2">
+        <article className="panel auth-card auth-card-student">
+          <div className="panel-heading compact-heading"><h2>Student Login</h2><p>Access is tied to your <strong>real email account</strong> and <strong>year profile</strong>. Use the same email for every attempt.</p></div>
+          <form className="stack-form" onSubmit={handleLogin}>
+            <label>Email<input value={loginForm.email} onChange={(event) => setLoginForm((current) => ({ ...current, email: event.target.value }))} type="email" required /></label>
+            <label>Password<input value={loginForm.password} onChange={(event) => setLoginForm((current) => ({ ...current, password: event.target.value }))} type="password" required /></label>
+            <button className="primary-button" type="submit" disabled={authBusy}>{authBusy ? "Please wait..." : "Login"}</button>
+          </form>
+          {googleClientId ? <div className="feature-card compact-stack"><div ref={loginGoogleButtonRef} />{googleBusy ? <p>Verifying Google account...</p> : null}</div> : null}
         </article>
+
+        <article className="panel auth-card auth-card-contributor">
+          <div className="panel-heading compact-heading"><h2>{authMode === "register" ? "Create Account" : "Registration Info"}</h2><p><strong>Year is mandatory</strong> so the platform can unlock the correct tests for 1st year through passout students.</p></div>
+          <div className="toggle-row"><button className={authMode === "login" ? "secondary-button" : "ghost-button"} type="button" onClick={() => setAuthMode("login")}>Login</button><button className={authMode === "register" ? "secondary-button" : "ghost-button"} type="button" onClick={() => setAuthMode("register")}>Register</button></div>
+          {authMode === "register" ? <form className="stack-form" onSubmit={handleRegister}><label>Name<input value={registerForm.name} onChange={(event) => setRegisterForm((current) => ({ ...current, name: event.target.value }))} required /></label><label>Email<input value={registerForm.email} onChange={(event) => setRegisterForm((current) => ({ ...current, email: event.target.value }))} type="email" required /></label><label>Password<input value={registerForm.password} onChange={(event) => setRegisterForm((current) => ({ ...current, password: event.target.value }))} type="password" required /></label><label>Year<select value={registerForm.year} onChange={(event) => setRegisterForm((current) => ({ ...current, year: event.target.value as AcademicYear | "" }))} required><option value="">Select year</option>{YEAR_OPTIONS.map((year) => <option key={year} value={year}>{year}</option>)}</select></label><label>Account Type<select value={registerForm.role} onChange={(event) => setRegisterForm((current) => ({ ...current, role: event.target.value as "student" | "contributor" }))}><option value="student">Student</option><option value="contributor">Contributor</option></select></label><label>Referral Code (Optional)<input value={registerForm.referredByCode} onChange={(event) => setRegisterForm((current) => ({ ...current, referredByCode: event.target.value.toUpperCase() }))} /></label><button className="primary-button" type="submit" disabled={authBusy}>{authBusy ? "Please wait..." : "Register"}</button></form> : <div className="feature-card"><strong>Create your account</strong><p>Register with your year and email to unlock the right tests and keep all attempts under one profile.</p><p>You can also continue with Google if it is available below.</p></div>}
+          {googleClientId && authMode === "register" ? <div className="feature-card compact-stack"><div ref={registerGoogleButtonRef} /></div> : null}
+        </article>
+        {status ? <div className={`alert-banner ${resolvePortalAlertTone(status)}`}>{status}</div> : null}
       </section>
     );
   }

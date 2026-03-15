@@ -28,10 +28,10 @@ export default async function HomePage() {
             scientific calculator support, and detailed result analysis in one focused student experience.
           </p>
           <div className="hero-actions">
-            <Link href="/login?next=%2Fstudent" className="primary-button">
-              Sign In To Start
+            <Link href="/student" className="primary-button">
+              Start As Student
             </Link>
-            <Link href="/login?next=%2Fstudent" className="ghost-button nav-button">
+            <Link href="/student" className="ghost-button nav-button">
               Explore Tests
             </Link>
             <Link href="/features" className="ghost-button nav-button">

@@ -9,7 +9,6 @@ const windows = (globalThis as typeof globalThis & { __trinetraRateWindows?: Map
 (globalThis as typeof globalThis & { __trinetraRateWindows?: Map<string, RateWindow> }).__trinetraRateWindows = windows;
 
 const ROUTE_LIMITS: Array<{ prefix: string; limit: number; windowMs: number }> = [
-  { prefix: "/api/auth/unified-login", limit: 10, windowMs: 60_000 },
   { prefix: "/api/auth/login", limit: 10, windowMs: 60_000 },
   { prefix: "/api/auth/register", limit: 8, windowMs: 60_000 },
   { prefix: "/api/auth/google", limit: 12, windowMs: 60_000 },

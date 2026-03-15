@@ -67,8 +67,8 @@ export default async function FeaturesPage() {
             </div>
           </div>
           <div className="hero-actions">
-            <Link href="/login?next=%2Fstudent" className="primary-button">
-              Sign In To Portal
+            <Link href="/student" className="primary-button">
+              Go To Student Portal
             </Link>
             <Link href="/feedback" className="ghost-button nav-button">
               Share Feedback
