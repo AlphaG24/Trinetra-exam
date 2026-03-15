@@ -3,8 +3,26 @@ import * as sqliteDb from "@/lib/db-sqlite";
 
 type DbModule = typeof import("@/lib/db-sqlite");
 
+function shouldUsePostgres() {
+  const value = process.env.DATABASE_URL;
+  if (!value) return false;
+
+  try {
+    const parsed = new URL(value);
+    const hostname = parsed.hostname;
+    // Render internal hostnames often don't contain a dot and won't resolve locally.
+    // In production, keep using the configured DATABASE_URL as-is.
+    if (process.env.NODE_ENV !== "production" && hostname && !hostname.includes(".")) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function getImpl(): DbModule {
-  return process.env.DATABASE_URL ? (postgresDb as DbModule) : sqliteDb;
+  return shouldUsePostgres() ? (postgresDb as DbModule) : sqliteDb;
 }
 
 export type PurchaseCalculation = import("@/lib/db-sqlite").PurchaseCalculation;

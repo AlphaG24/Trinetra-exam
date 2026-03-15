@@ -655,21 +655,15 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         <div className="panel-heading">
           <div>
             <h2>Admin Access</h2>
-            <p>Sign in with your real admin email and password. Admin access is isolated from student and contributor accounts.</p>
+            <p>Sign in to continue.</p>
           </div>
         </div>
-        <form className="stack-form" onSubmit={handleLogin}>
-          <label>
-            Admin Email
-            <input value={credentials.email} onChange={(event) => setCredentials((current) => ({ ...current, email: event.target.value }))} placeholder="Enter configured admin email" type="email" required />
-          </label>
-          <label>
-            Admin Password
-            <input value={credentials.password} onChange={(event) => setCredentials((current) => ({ ...current, password: event.target.value }))} type="password" placeholder="Enter admin password" required />
-          </label>
-          <button className="primary-button" type="submit">Unlock Dashboard</button>
-        </form>
-        {message ? <div className={`alert-banner ${resolveAlertTone(message)}`}>{message}</div> : null}
+        <div className="stack-form">
+          <a className="primary-button" href="/login?next=%2Fadmin">
+            Go To Login
+          </a>
+          {message ? <div className={`alert-banner ${resolveAlertTone(message)}`}>{message}</div> : null}
+        </div>
       </section>
     );
   }
