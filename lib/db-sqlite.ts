@@ -329,7 +329,7 @@ function bootstrapDatabase(db: DatabaseSync) {
   if (forceReset && adminEmail && adminPassword) {
     const existing = db.prepare("SELECT id FROM users WHERE role = 'admin' AND lower(email) = lower(?)").get(adminEmail) as { id?: string } | undefined;
     if (existing?.id) {
-      db.prepare("UPDATE users SET password = ?, name = ? WHERE id = ?").run(hashPassword(adminPassword), adminName, String(existing.id));
+      db.prepare("UPDATE users SET password_hash = ?, name = ? WHERE id = ?").run(hashPassword(adminPassword), adminName, String(existing.id));
     } else {
       insertUser(db, {
         id: `user-${randomUUID()}`,
