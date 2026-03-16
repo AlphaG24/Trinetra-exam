@@ -244,13 +244,20 @@ function pruneLiveExamSessions(state: Database) {
 function ensureAdminUser(state: Database) {
   const adminEmail = process.env.TRINETRA_ADMIN_EMAIL?.trim();
   const adminPassword = process.env.TRINETRA_ADMIN_PASSWORD;
+  const forceReset = isTruthyEnv(process.env.TRINETRA_ADMIN_FORCE_RESET);
 
   if (!adminEmail || !adminPassword) {
     return false;
   }
 
-  if (state.users.some((user) => user.role === "admin" && normalizeString(user.email) === normalizeString(adminEmail))) {
-    return false;
+  const existing = state.users.find((user) => user.role === "admin" && normalizeString(user.email) === normalizeString(adminEmail));
+  if (existing) {
+    if (!forceReset) {
+      return false;
+    }
+    existing.password = hashPassword(adminPassword);
+    existing.name = process.env.TRINETRA_ADMIN_NAME || existing.name || "Trinetra Admin";
+    return true;
   }
 
   state.users.push({
@@ -265,6 +272,11 @@ function ensureAdminUser(state: Database) {
   });
 
   return true;
+}
+
+function isTruthyEnv(value: string | undefined) {
+  if (!value) return false;
+  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
 function buildInitialDatabase(): Database {

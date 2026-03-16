@@ -321,18 +321,47 @@ function bootstrapDatabase(db: DatabaseSync) {
   }
 
   const adminCount = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get() as { count: number };
-  if (adminCount.count === 0 && process.env.TRINETRA_ADMIN_EMAIL && process.env.TRINETRA_ADMIN_PASSWORD) {
+  const forceReset = isTruthyEnv(process.env.TRINETRA_ADMIN_FORCE_RESET);
+  const adminEmail = process.env.TRINETRA_ADMIN_EMAIL?.trim();
+  const adminPassword = process.env.TRINETRA_ADMIN_PASSWORD;
+  const adminName = process.env.TRINETRA_ADMIN_NAME || "Trinetra Admin";
+
+  if (forceReset && adminEmail && adminPassword) {
+    const existing = db.prepare("SELECT id FROM users WHERE role = 'admin' AND lower(email) = lower(?)").get(adminEmail) as { id?: string } | undefined;
+    if (existing?.id) {
+      db.prepare("UPDATE users SET password = ?, name = ? WHERE id = ?").run(hashPassword(adminPassword), adminName, String(existing.id));
+    } else {
+      insertUser(db, {
+        id: `user-${randomUUID()}`,
+        email: adminEmail,
+        password: hashPassword(adminPassword),
+        name: adminName,
+        role: "admin",
+        referralCode: "TRIADMIN",
+        walletBalance: 0,
+        createdAt: nowIso()
+      });
+    }
+    return;
+  }
+
+  if (adminCount.count === 0 && adminEmail && adminPassword) {
     insertUser(db, {
       id: `user-${randomUUID()}`,
-      email: process.env.TRINETRA_ADMIN_EMAIL,
-      password: hashPassword(process.env.TRINETRA_ADMIN_PASSWORD),
-      name: process.env.TRINETRA_ADMIN_NAME || "Trinetra Admin",
+      email: adminEmail,
+      password: hashPassword(adminPassword),
+      name: adminName,
       role: "admin",
       referralCode: "TRIADMIN",
       walletBalance: 0,
       createdAt: nowIso()
     });
   }
+}
+
+function isTruthyEnv(value: string | undefined) {
+  if (!value) return false;
+  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
 }
 
 function importLegacyJson(db: DatabaseSync) {
