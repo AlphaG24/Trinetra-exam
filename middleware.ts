@@ -14,6 +14,7 @@ const ROUTE_LIMITS: Array<{ prefix: string; limit: number; windowMs: number }> =
   { prefix: "/api/auth/google", limit: 12, windowMs: 60_000 },
   { prefix: "/api/admin/login", limit: 10, windowMs: 60_000 },
   { prefix: "/api/admin/assets", limit: 20, windowMs: 60_000 },
+  { prefix: "/api/adaptive/session", limit: 80, windowMs: 60_000 },
   { prefix: "/api/attempts", limit: 120, windowMs: 60_000 },
   { prefix: "/api/purchases", limit: 30, windowMs: 60_000 }
 ];

@@ -156,7 +156,7 @@ function buildSeriesForm(subjects: string[]): SeriesFormState {
 
 export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) {
   const [authenticated, setAuthenticated] = useState(false);
-  const [loadingAuth, setLoadingAuth] = useState(true);
+  const [loadingAuth, setLoadingAuth] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [savingReview, setSavingReview] = useState(false);
   const [tests, setTests] = useState(initialTests);
@@ -197,6 +197,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     let ignore = false;
 
     async function bootstrap() {
+      setLoadingAuth(true);
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 8000);
 
@@ -663,7 +664,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         </div>
         {message ? <div className={`alert-banner ${resolveAlertTone(message)}`}>{message}</div> : null}
         <section className="summary-strip motion-rise motion-delay-1">
-          <article className="summary-tile"><span className="summary-label">Managed Tests</span><strong>{tests.length}</strong><p>Parsed and manual tests are stored server-side.</p></article>
+          <article className="summary-tile"><span className="summary-label">Managed Tests</span><strong>{tests.length}</strong><p>All tests are stored server-side using the manual question builder.</p></article>
           <article className="summary-tile"><span className="summary-label">Paid Series</span><strong>{commerce.series.length}</strong><p>Admin-set plans support 1, 2, 3, 6, and 12 month validity.</p></article>
           <article className="summary-tile"><span className="summary-label">Feedback Inbox</span><strong>{commerce.feedbackEntries.length}</strong><p>Messages from students, teachers, and testers are saved here for review.</p></article>
         </section>

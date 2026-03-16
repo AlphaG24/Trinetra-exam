@@ -59,6 +59,33 @@ type ContributorForm = {
   pricePlans: ValidityPlan[];
 };
 
+type AdaptiveConstraintsPayload = {
+  total_time: number; // seconds
+  per_question_time: number; // seconds
+  number_of_questions: number;
+  subject_weights: Record<string, number>;
+  banned_topics: string[];
+  allowed_question_types: Array<Question["type"]>;
+};
+
+type AdaptiveQuestionPublic = Omit<Question, "answer"> & {
+  subject: string;
+  difficulty: number;
+  time_seconds: number;
+};
+
+type AdaptiveSessionResponse = {
+  sessionId: string;
+  phase: "iq_demo" | "main" | "finished";
+  difficulty: number;
+  constraints: AdaptiveConstraintsPayload;
+  questions: AdaptiveQuestionPublic[];
+  progress: { answered: number; total: number };
+  finished?: boolean;
+  lastResult?: { correct: boolean; difficulty: number };
+  error?: string;
+};
+
 function buildContributorForm(subjects: string[]): ContributorForm {
   return {
     title: "",
@@ -99,7 +126,7 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
   const [contributorForm, setContributorForm] = useState<ContributorForm>(() => buildContributorForm(subjects));
   const [exam, setExam] = useState<ExamSession | null>(null);
   const [result, setResult] = useState<AttemptRecord | null>(null);
-  const [loadingSession, setLoadingSession] = useState(true);
+  const [loadingSession, setLoadingSession] = useState(false);
   const [loadingStorefront, setLoadingStorefront] = useState(false);
   const [loadingAttempts, setLoadingAttempts] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -112,6 +139,33 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
   const submittedRef = useRef(false);
   const loginGoogleButtonRef = useRef<HTMLDivElement | null>(null);
   const registerGoogleButtonRef = useRef<HTMLDivElement | null>(null);
+  const adaptiveQuestionStartRef = useRef<number>(0);
+
+  const [adaptiveConfig, setAdaptiveConfig] = useState(() => ({
+    totalMinutes: 20,
+    perQuestionSeconds: 90,
+    numberOfQuestions: 10,
+    subjectWeights: {
+      "General Aptitude": 2,
+      "Engineering Mathematics": 2,
+      "Discrete Mathematics": 2,
+      Algorithms: 1,
+      "Data Structures": 1
+    } as Record<string, number>,
+    bannedTopics: "" as string,
+    allowedTypes: ["MCQ", "MSQ", "NAT"] as Array<Question["type"]>
+  }));
+  const [adaptiveSession, setAdaptiveSession] = useState<{
+    sessionId: string;
+    queue: AdaptiveQuestionPublic[];
+    phase: AdaptiveSessionResponse["phase"];
+    difficulty: number;
+    progress: AdaptiveSessionResponse["progress"];
+    lastResult?: AdaptiveSessionResponse["lastResult"];
+  } | null>(null);
+  const [adaptiveResponse, setAdaptiveResponse] = useState<AttemptAnswer | undefined>(undefined);
+  const [adaptiveBusy, setAdaptiveBusy] = useState(false);
+  const [adaptiveStatus, setAdaptiveStatus] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -128,6 +182,7 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
     let ignore = false;
 
     async function bootstrap() {
+      setLoadingSession(true);
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 8000);
       try {
@@ -534,7 +589,133 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
     setUser(null);
     setExam(null);
     setResult(null);
+    setAdaptiveSession(null);
+    setAdaptiveResponse(undefined);
+    setAdaptiveStatus(null);
     setStatus("Signed out.");
+  }
+
+  function buildAdaptiveConstraints(): AdaptiveConstraintsPayload {
+    const subject_weights: Record<string, number> = {};
+    for (const [key, value] of Object.entries(adaptiveConfig.subjectWeights)) {
+      const weight = Number(value);
+      if (Number.isFinite(weight) && weight > 0) {
+        subject_weights[key] = Math.round(weight);
+      }
+    }
+
+    const allowed_question_types: Array<Question["type"]> = adaptiveConfig.allowedTypes.length
+      ? adaptiveConfig.allowedTypes
+      : (["MCQ", "MSQ", "NAT"] as Array<Question["type"]>);
+    const banned_topics = adaptiveConfig.bannedTopics
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    return {
+      total_time: Math.max(5 * 60, Math.round(Number(adaptiveConfig.totalMinutes) * 60)),
+      per_question_time: Math.max(15, Math.round(Number(adaptiveConfig.perQuestionSeconds))),
+      number_of_questions: Math.max(3, Math.round(Number(adaptiveConfig.numberOfQuestions))),
+      subject_weights: Object.keys(subject_weights).length ? subject_weights : { "General Aptitude": 1 },
+      banned_topics,
+      allowed_question_types
+    };
+  }
+
+  async function startAdaptive() {
+    if (!user) {
+      setAdaptiveStatus("Please login first to start the adaptive demo.");
+      return;
+    }
+
+    setAdaptiveBusy(true);
+    setAdaptiveStatus(null);
+
+    const response = await fetch("/api/adaptive/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "start", constraints: buildAdaptiveConstraints() })
+    });
+
+    const payload = (await response.json()) as AdaptiveSessionResponse;
+    setAdaptiveBusy(false);
+
+    if (!response.ok || !payload.sessionId) {
+      setAdaptiveStatus(payload.error ?? "Unable to start adaptive session.");
+      return;
+    }
+
+    adaptiveQuestionStartRef.current = Date.now();
+    setAdaptiveResponse(undefined);
+    setAdaptiveSession({
+      sessionId: payload.sessionId,
+      queue: payload.questions ?? [],
+      phase: payload.phase,
+      difficulty: payload.difficulty,
+      progress: payload.progress,
+      lastResult: payload.lastResult
+    });
+  }
+
+  async function submitAdaptiveAnswer() {
+    if (!adaptiveSession) {
+      return;
+    }
+
+    const current = adaptiveSession.queue[0];
+    if (!current) {
+      setAdaptiveStatus("No question is active right now. Start again.");
+      return;
+    }
+
+    setAdaptiveBusy(true);
+    setAdaptiveStatus(null);
+
+    const timeSpentSeconds = Math.max(0, Math.round((Date.now() - (adaptiveQuestionStartRef.current || Date.now())) / 1000));
+    const response = await fetch("/api/adaptive/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "answer",
+        sessionId: adaptiveSession.sessionId,
+        questionId: current.id,
+        response: adaptiveResponse,
+        timeSpentSeconds
+      })
+    });
+
+    const payload = (await response.json()) as AdaptiveSessionResponse;
+    setAdaptiveBusy(false);
+
+    if (!response.ok || payload.error) {
+      setAdaptiveStatus(payload.error ?? "Unable to submit answer.");
+      return;
+    }
+
+    const nextQueue = [...adaptiveSession.queue.slice(1), ...(payload.questions ?? [])];
+    adaptiveQuestionStartRef.current = Date.now();
+    setAdaptiveResponse(undefined);
+    setAdaptiveSession((currentState) => currentState
+      ? {
+          ...currentState,
+          queue: nextQueue,
+          phase: payload.phase,
+          difficulty: payload.difficulty,
+          progress: payload.progress,
+          lastResult: payload.lastResult
+        }
+      : null);
+
+    if (payload.finished) {
+      setAdaptiveStatus("Adaptive session finished.");
+    }
+  }
+
+  function resetAdaptive() {
+    setAdaptiveSession(null);
+    setAdaptiveResponse(undefined);
+    setAdaptiveStatus(null);
+    adaptiveQuestionStartRef.current = 0;
   }
 
   async function purchaseSeries(seriesId: string) {
@@ -885,6 +1066,140 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
         </aside>
 
         <div className="student-main">
+          <article className="panel panel-highlight motion-rise motion-delay-2">
+            <div className="panel-heading compact-heading">
+              <div>
+                <h3>Adaptive IQ Demo (Beta)</h3>
+                <p>Start with 2 IQ-demo questions. Difficulty automatically adjusts from 1 to 10 based on your answers.</p>
+              </div>
+              <div className="list-item-actions">
+                {adaptiveSession ? <button className="ghost-button" type="button" onClick={resetAdaptive} disabled={adaptiveBusy}>End Session</button> : null}
+              </div>
+            </div>
+
+            {adaptiveStatus ? <div className={`alert-banner ${resolvePortalAlertTone(adaptiveStatus)}`}>{adaptiveStatus}</div> : null}
+
+            {adaptiveSession ? (
+              <div className="page-stack">
+                <div className="badge-row">
+                  <span className="chip">Phase: {adaptiveSession.phase === "iq_demo" ? "IQ Demo" : adaptiveSession.phase === "main" ? "Main" : "Finished"}</span>
+                  <span className="chip">Difficulty: {adaptiveSession.difficulty} / 10</span>
+                  <span className="chip">Progress: {adaptiveSession.progress.answered} / {adaptiveSession.progress.total}</span>
+                  {adaptiveSession.lastResult ? <span className={`chip ${adaptiveSession.lastResult.correct ? "chip-success" : "chip-danger"}`}>{adaptiveSession.lastResult.correct ? "Correct" : "Wrong"} (next diff {adaptiveSession.lastResult.difficulty})</span> : null}
+                </div>
+
+                {adaptiveSession.queue[0] ? (
+                  <div className="feature-card compact-stack">
+                    <div className="question-meta">
+                      <span className="badge">{adaptiveSession.queue[0].type}</span>
+                      <span className="badge subtle-badge">{adaptiveSession.queue[0].subject}</span>
+                      <span className="badge subtle-badge">{adaptiveSession.queue[0].topic}</span>
+                      <span className="badge subtle-badge">{adaptiveSession.queue[0].marks} marks{adaptiveSession.queue[0].negativeMarks ? ` | -${adaptiveSession.queue[0].negativeMarks}` : ""}</span>
+                      <span className="badge subtle-badge">Time: {adaptiveSession.queue[0].time_seconds}s</span>
+                    </div>
+                    <div className="question-prompt">{adaptiveSession.queue[0].prompt}</div>
+                    <div className="response-form">
+                      <QuestionInput
+                        question={{
+                          id: adaptiveSession.queue[0].id,
+                          type: adaptiveSession.queue[0].type,
+                          prompt: adaptiveSession.queue[0].prompt,
+                          topic: adaptiveSession.queue[0].topic,
+                          marks: adaptiveSession.queue[0].marks,
+                          negativeMarks: adaptiveSession.queue[0].negativeMarks,
+                          options: adaptiveSession.queue[0].options,
+                          answer: ""
+                        }}
+                        response={adaptiveResponse}
+                        onChange={setAdaptiveResponse}
+                        disabled={adaptiveBusy}
+                      />
+                    </div>
+                    <div className="button-row">
+                      <button className="secondary-button" type="button" onClick={() => setAdaptiveResponse(undefined)} disabled={adaptiveBusy}>Clear</button>
+                      <button className="primary-button" type="button" onClick={() => void submitAdaptiveAnswer()} disabled={adaptiveBusy}>
+                        {adaptiveBusy ? "Submitting..." : "Submit & Next"}
+                      </button>
+                    </div>
+                    <p className="muted">No question is repeated inside this session. New questions are generated live using your constraints.</p>
+                  </div>
+                ) : (
+                  <div className="feature-card compact-stack">
+                    <strong>No more questions queued.</strong>
+                    <p>If this looks wrong, end the session and start again.</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <form className="stack-form" onSubmit={(event) => { event.preventDefault(); void startAdaptive(); }}>
+                <div className="field-row">
+                  <label>Total Time (minutes)
+                    <input type="number" min={5} value={adaptiveConfig.totalMinutes} onChange={(event) => setAdaptiveConfig((current) => ({ ...current, totalMinutes: Number(event.target.value) }))} />
+                  </label>
+                  <label>Per Question Time (seconds)
+                    <input type="number" min={15} value={adaptiveConfig.perQuestionSeconds} onChange={(event) => setAdaptiveConfig((current) => ({ ...current, perQuestionSeconds: Number(event.target.value) }))} />
+                  </label>
+                  <label>Number of Questions
+                    <input type="number" min={3} value={adaptiveConfig.numberOfQuestions} onChange={(event) => setAdaptiveConfig((current) => ({ ...current, numberOfQuestions: Number(event.target.value) }))} />
+                  </label>
+                </div>
+
+                <div className="feature-card compact-stack">
+                  <div className="list-item-header">
+                    <strong>Subjects and Weights</strong>
+                    <div className="list-item-actions">
+                      <button className="ghost-button" type="button" onClick={() => setAdaptiveConfig((current) => ({ ...current, subjectWeights: { "Full Syllabus GATE Mock Test": 5 } }))}>Full Syllabus</button>
+                      <button className="ghost-button" type="button" onClick={() => setAdaptiveConfig((current) => ({ ...current, subjectWeights: { "General Aptitude": 2, "Engineering Mathematics": 2, "Discrete Mathematics": 2, Algorithms: 1, "Data Structures": 1 } }))}>Recommended</button>
+                    </div>
+                  </div>
+                  <div className="check-grid">
+                    {Object.entries(adaptiveConfig.subjectWeights).map(([subject, weight]) => (
+                      <label className="toggle-card" key={`adaptive-${subject}`}>
+                        <span>{subject}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={weight}
+                          onChange={(event) => setAdaptiveConfig((current) => ({ ...current, subjectWeights: { ...current.subjectWeights, [subject]: Number(event.target.value) } }))}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="field-hint">Higher weight means more questions from that subject. Set a weight to 0 to skip it.</p>
+                </div>
+
+                <div className="feature-card compact-stack">
+                  <strong>Allowed Question Types</strong>
+                  <div className="check-grid">
+                    {(["MCQ", "MSQ", "NAT"] as Array<Question["type"]>).map((type) => (
+                      <label className="toggle-card" key={`adaptive-type-${type}`}>
+                        <input
+                          type="checkbox"
+                          checked={adaptiveConfig.allowedTypes.includes(type)}
+                          onChange={() => setAdaptiveConfig((current) => ({
+                            ...current,
+                            allowedTypes: current.allowedTypes.includes(type)
+                              ? current.allowedTypes.filter((item) => item !== type)
+                              : [...current.allowedTypes, type]
+                          }))}
+                        />
+                        <span>{type}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <label>Banned Topics (comma-separated)
+                  <input value={adaptiveConfig.bannedTopics} onChange={(event) => setAdaptiveConfig((current) => ({ ...current, bannedTopics: event.target.value }))} placeholder="e.g. Probability, Graph Theory" />
+                </label>
+
+                <button className="primary-button" type="submit" disabled={adaptiveBusy}>
+                  {adaptiveBusy ? "Starting..." : "Start Adaptive IQ Demo"}
+                </button>
+              </form>
+            )}
+          </article>
+
           <article className="panel">
             <div className="panel-heading compact-heading"><h3>Storefront</h3><p>{loadingStorefront ? "Refreshing available series..." : "Choose a plan, apply a coupon if available, and unlock the test series for your year profile."}</p></div>
             <div className="list-stack">{catalog.length === 0 ? <div className="list-item"><strong>No series found.</strong><p>Try another subject or check back shortly.</p></div> : catalog.map((series) => <div className="catalog-card" key={series.id}><div className="list-item-header"><div><strong>{series.title}</strong><p>{series.subject} | {series.tests.length} available tests{series.contributor ? ` | Seller: ${series.contributor.name}` : ""}</p></div><span className="chip">{series.hasAccess ? "Unlocked" : "Locked"}</span></div><p>{series.description}</p><div className="badge-row">{series.couponRequired ? <span className="chip">Coupon required</span> : null}{series.tags.map((tag) => <span className="chip" key={`${series.id}-${tag}`}>{tag}</span>)}</div><div className="plan-selector">{series.pricePlans.map((plan) => <button className={`plan-pill ${selectedPlans[series.id] === plan.id ? "active" : ""}`} key={plan.id} type="button" onClick={() => setSelectedPlans((current) => ({ ...current, [series.id]: plan.id }))}>{plan.label}<span>Rs {plan.price}</span></button>)}</div>{series.hasAccess ? <div className="feature-card compact-stack"><strong>Access active till {series.activeEnrollment ? formatDateTime(series.activeEnrollment.validUntil) : "now"}</strong>{series.tests.length === 0 ? <p>No test from this series is currently available for your year profile.</p> : <div className="list-stack compact-stack">{series.tests.map((test) => <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.durationMinutes} minutes | {test.questions.length} questions | {formatYears(test.availabilityYears)}</p></div><button className="primary-button" type="button" onClick={() => startAttempt(test)}>Start Test</button></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Open syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span></div></div>)}</div>}</div> : <div className="checkout-card"><label>Coupon Code<input value={couponCodes[series.id] ?? ""} onChange={(event) => setCouponCodes((current) => ({ ...current, [series.id]: event.target.value.toUpperCase() }))} placeholder={series.couponRequired ? "Enter required coupon" : "Optional coupon"} /></label><div className="button-row"><button className="primary-button" type="button" onClick={() => void purchaseSeries(series.id)} disabled={paymentBusy || (series.couponRequired && !(couponCodes[series.id] ?? "").trim())}>{paymentBusy ? "Activating..." : series.couponRequired ? "Apply Coupon And Unlock" : "Unlock Access"}</button></div><p className="muted">{series.couponRequired ? "A valid coupon is required before access can be unlocked." : `Access stays linked to ${user.email} for the selected validity period.`}</p><p className="muted">Available wallet credit is automatically used on checkout before final payment.</p></div>}</div>)}</div>
