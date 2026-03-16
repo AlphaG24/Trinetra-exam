@@ -12,6 +12,7 @@ export default async function AdminPage() {
       eyebrow="Administrator Workspace"
       title="Trinetra Admin Portal"
       description="Upload and manage GATE-style tests, answer keys, hints, and future test series."
+      adminLinkMode="visible"
     >
       <AdminDashboard subjects={subjects} initialTests={tests} />
     </SiteShell>

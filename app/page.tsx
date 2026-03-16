@@ -34,9 +34,6 @@ export default async function HomePage() {
             <Link href="/student" className="ghost-button nav-button">
               Explore Tests
             </Link>
-            <Link href="/features" className="ghost-button nav-button">
-              See Features
-            </Link>
           </div>
           <div className="hero-footnote">
             <strong>MCQ, MSQ, and NAT</strong> support with <strong>scientific calculator</strong>, auto-submit, and instant analysis.

@@ -7,6 +7,7 @@ export default function FeedbackPage() {
       eyebrow="Feedback Desk"
       title="Help Improve Trinetra"
       description="Share what feels strong, what feels confusing, and what should change before the next rollout."
+      adminLinkMode="hidden"
     >
       <section className="section-grid motion-rise motion-delay-1">
         <article className="panel panel-highlight">
