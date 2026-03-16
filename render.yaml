@@ -28,11 +28,4 @@ services:
         sync: false
       - key: NEXT_PUBLIC_GOOGLE_CLIENT_ID
         sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_INGESTION_MODEL
-        value: gemini-2.5-flash
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: OPENAI_INGESTION_MODEL
-        value: gpt-4.1
+      # Automatic question parsing is disabled (manual question builder only).

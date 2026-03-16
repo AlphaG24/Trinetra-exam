@@ -49,10 +49,6 @@ type ReviewDraft = {
   questions: ReviewQuestionDraft[];
 };
 
-type FileWithRelativePath = File & {
-  webkitRelativePath?: string;
-};
-
 type CommerceOverview = {
   tests: Test[];
   users: User[];
@@ -170,9 +166,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     password: ""
   });
   const [manualQuestions, setManualQuestions] = useState<Question[]>([]);
-  const [questionFiles, setQuestionFiles] = useState<FileWithRelativePath[]>([]);
-  const [answerFiles, setAnswerFiles] = useState<FileWithRelativePath[]>([]);
-  const [folderFiles, setFolderFiles] = useState<FileWithRelativePath[]>([]);
   const [draft, setDraft] = useState<ManualQuestionDraft>(initialDraft);
   const [reviewDraft, setReviewDraft] = useState<ReviewDraft | null>(null);
   const [selectedReviewAssetPath, setSelectedReviewAssetPath] = useState<string | null>(null);
@@ -192,19 +185,13 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     subject: subjects[0] ?? "",
     durationMinutes: 60,
     submissionPolicy: "both" as Test["submissionPolicy"],
-    questionSourceType: "pdf_png",
+    questionSourceType: "manual",
     answerSourceType: "separate",
     availabilityYears: [...YEAR_OPTIONS] as AcademicYear[],
     gateSyllabusOnly: true,
     notes: ""
   });
   const [message, setMessage] = useState<string | null>(null);
-  const folderInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    folderInputRef.current?.setAttribute("webkitdirectory", "");
-    folderInputRef.current?.setAttribute("directory", "");
-  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -330,54 +317,30 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     setMessage(null);
   }
 
-  async function uploadAssetBucket(files: FileWithRelativePath[]) {
-    if (files.length === 0) {
-      return [] as UploadedAsset[];
-    }
-
-    const formData = new FormData();
-    for (const file of files) {
-      formData.append("files", file);
-      formData.append("relativePaths", file.webkitRelativePath || "");
-    }
-
-    const response = await fetch("/api/admin/assets", {
-      method: "POST",
-      body: formData
-    });
-
-    const payload = (await response.json()) as { assets?: UploadedAsset[]; error?: string };
-    if (!response.ok || !payload.assets) {
-      throw new Error(payload.error ?? "Unable to upload selected files.");
-    }
-
-    return payload.assets;
-  }
-
   async function createTest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
     setSubmitting(true);
 
     try {
-      const [uploadedQuestionFiles, uploadedAnswerFiles, uploadedFolderFiles] = await Promise.all([
-        uploadAssetBucket(questionFiles),
-        uploadAssetBucket(answerFiles),
-        uploadAssetBucket(folderFiles)
-      ]);
+      if (manualQuestions.length === 0) {
+        throw new Error("Add at least one question in the Manual Question Builder before creating the test.");
+      }
 
       const response = await fetch("/api/admin/tests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          questionSourceType: "manual",
+          answerSourceType: "separate",
           notes:
             form.notes.trim() ||
-            "Created in the server-backed Trinetra platform. Uploaded files are stored and content-classified during ingestion.",
+            "Created in the server-backed Trinetra platform using manual questions.",
           assetSummary: {
-            questionFiles: uploadedQuestionFiles,
-            answerFiles: uploadedAnswerFiles,
-            folderFiles: uploadedFolderFiles
+            questionFiles: [] as UploadedAsset[],
+            answerFiles: [] as UploadedAsset[],
+            folderFiles: [] as UploadedAsset[]
           },
           questions: manualQuestions
         })
@@ -391,29 +354,23 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       const createdTests = payload.createdTests ?? (payload.test ? [payload.test] : []);
       setTests(payload.tests);
       setManualQuestions([]);
-      setQuestionFiles([]);
-      setAnswerFiles([]);
-      setFolderFiles([]);
       setForm({
         title: "",
         subject: subjects[0] ?? "",
         durationMinutes: 60,
         submissionPolicy: "both" as Test["submissionPolicy"],
-        questionSourceType: "pdf_png",
+        questionSourceType: "manual",
         answerSourceType: "separate",
         availabilityYears: [...YEAR_OPTIONS],
         gateSyllabusOnly: true,
         notes: ""
       });
-      if (folderInputRef.current) {
-        folderInputRef.current.value = "";
-      }
       await refreshDashboard();
       setMessage(
         createdTests.length > 1
           ? `Created ${createdTests.length} tests from the bulk upload.`
           : createdTests[0]
-            ? `Created ${createdTests[0].title}. Structured parsing results were saved.`
+            ? `Created ${createdTests[0].title}.`
             : "Created the test."
       );
     } catch (error) {
@@ -680,7 +637,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         <div className="panel-heading">
           <div>
             <h2>Admin Dashboard</h2>
-            <p>Upload year-specific GATE tests, review parsed questions, manage paid series, and export offline analytics for teachers.</p>
+            <p>Create year-specific GATE tests using the manual question builder, manage paid series, and export offline analytics for teachers.</p>
           </div>
           <div className="list-item-actions">
             <a className="secondary-button" href="/api/admin/attempts/export">Export Attempts CSV</a>
@@ -700,8 +657,10 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             <label>Subject<select value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))}>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
             <label>Duration (minutes)<input type="number" min={15} value={form.durationMinutes} onChange={(event) => setForm((current) => ({ ...current, durationMinutes: Number(event.target.value) }))} required /></label>
             <label>Submission Mode<select value={form.submissionPolicy} onChange={(event) => setForm((current) => ({ ...current, submissionPolicy: event.target.value as Test["submissionPolicy"] }))}><option value="both">Manual and automatic</option><option value="manual">Manual only</option><option value="automatic">Automatic only</option></select></label>
-            <label>Question Source Type<select value={form.questionSourceType} onChange={(event) => setForm((current) => ({ ...current, questionSourceType: event.target.value }))}><option value="pdf_png">Questions in PDF/PNG</option><option value="folder">Questions in full folder</option><option value="manual">Questions entered manually</option></select></label>
-            <label>Answer Source Type<select value={form.answerSourceType} onChange={(event) => setForm((current) => ({ ...current, answerSourceType: event.target.value }))}><option value="separate">Answers in separate PDF/PNG</option><option value="embedded">Answers in same PDF/PNG</option><option value="other_bundle">Answers in other PDF/PNG bundle</option></select></label>
+            <div className="feature-card compact-stack">
+              <strong>Manual-only mode</strong>
+              <p>Automatic PDF/PNG parsing is disabled. Build questions using the Manual Question Builder below.</p>
+            </div>
             <div className="feature-card compact-stack">
               <div className="list-item-header">
                 <strong>Year Availability</strong>
@@ -714,9 +673,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               <input type="checkbox" checked={form.gateSyllabusOnly} onChange={(event) => setForm((current) => ({ ...current, gateSyllabusOnly: event.target.checked }))} />
               <span>Restrict this upload to GATE-syllabus questions only</span>
             </label>
-            <label>Upload Question Assets<input type="file" accept=".pdf,.png,.jpg,.jpeg" multiple onChange={(event) => setQuestionFiles(Array.from(event.target.files ?? []) as FileWithRelativePath[])} /></label>
-            <label>Upload Answer / Hint Assets<input type="file" accept=".pdf,.png,.jpg,.jpeg" multiple onChange={(event) => setAnswerFiles(Array.from(event.target.files ?? []) as FileWithRelativePath[])} /></label>
-            <label>Upload Full Folder<input ref={folderInputRef} type="file" multiple onChange={(event) => setFolderFiles(Array.from(event.target.files ?? []) as FileWithRelativePath[])} /><span className="field-hint">A parent folder with multiple test folders creates many tests in one upload.</span></label>
             <label>Admin Notes<textarea value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} rows={4} /></label>
             <button className="primary-button" type="submit" disabled={submitting || form.availabilityYears.length === 0}>{submitting ? "Uploading..." : "Create Test"}</button>
           </form>
@@ -735,7 +691,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               <label>Correct Answer<input value={draft.answer} onChange={(event) => setDraft((current) => ({ ...current, answer: event.target.value }))} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label>
               <button className="secondary-button" type="button" onClick={addManualQuestion}>Add Question</button>
             </div>
-            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No manual questions added yet.</strong><p>Uploaded assets will be parsed automatically first.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p>{question.prompt}</p></div>)}</div>
+            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No questions added yet.</strong><p>Add questions here to create the test.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p>{question.prompt}</p></div>)}</div>
           </div>
         </div>
       </section>
@@ -829,7 +785,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       </section>
 
       <section className="section-grid admin-grid motion-rise motion-delay-3">
-        <article className="panel"><div className="panel-heading compact-heading"><h3>Ingestion Summary</h3><p>Files are stored on the server, then parsed into structured questions where possible.</p></div><div className="list-stack">{renderAssetGroup("Question Assets", previewAssets(questionFiles))}{renderAssetGroup("Answer / Hint Assets", previewAssets(answerFiles))}{renderAssetGroup("Folder Upload", previewAssets(folderFiles))}</div></article>
         <article className="panel">
           <div className="panel-heading compact-heading">
             <h3>Community Snapshot</h3>
@@ -874,55 +829,16 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       </section>
 
       <section className="panel motion-rise motion-delay-3">
-        <div className="panel-heading compact-heading"><h3>Managed Tests</h3><p>Open review mode to verify parser output against the original PDF or PNG.</p></div>
+        <div className="panel-heading compact-heading"><h3>Managed Tests</h3><p>Open review mode to edit questions, topics, and notes before students attempt the test.</p></div>
         <div className="list-stack">{tests.map((test) => {
           const isReviewing = reviewDraft?.testId === test.id;
           const reviewAssets = getStoredAssets(test);
           const activeReviewAsset = isReviewing ? reviewAssets.find((asset) => asset.storedPath === selectedReviewAssetPath) ?? reviewAssets[0] ?? null : null;
-          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{test.parseSummary ? <div className="feature-card"><strong>Question source: {test.parseSummary.source}</strong><p>Parsed questions: {test.parseSummary.parsedQuestionCount} | Answer coverage: {test.parseSummary.answerCoverage}</p>{test.parseSummary.warnings.length ? <p>Warnings: {test.parseSummary.warnings.join(" | ")}</p> : <p>No parser warnings.</p>}</div> : null}<AssetBuckets test={test} />{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Correct</h3><p>Compare uploaded source files with parsed questions before publishing the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="review-workspace"><div className="panel-inset review-document-panel"><div className="panel-heading compact-heading"><h3>Source Documents</h3></div>{reviewAssets.length ? <><div className="asset-selector-list">{reviewAssets.map((asset) => { const isSelected = asset.storedPath === activeReviewAsset?.storedPath; return <button className={`asset-selector ${isSelected ? "active" : ""}`} key={`${test.id}-${asset.storedPath ?? asset.name}`} type="button" onClick={() => setSelectedReviewAssetPath(asset.storedPath ?? null)}><strong>{asset.name}</strong><span>{asset.detectedRole}{asset.extractionStatus ? ` | ${asset.extractionStatus}` : ""}</span></button>; })}</div><div className="asset-viewer-shell">{renderReviewAsset(activeReviewAsset)}</div></> : <div className="feature-card"><strong>No stored source documents.</strong><p>This test can still be reviewed, but there are no uploaded source assets to compare against.</p></div>}</div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div></div> : null}</div>;
+          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{test.parseSummary ? <div className="feature-card"><strong>Question source: {test.parseSummary.source}</strong><p>Questions: {test.parseSummary.parsedQuestionCount}</p>{test.parseSummary.warnings.length ? <p>Notes: {test.parseSummary.warnings.join(" | ")}</p> : null}</div> : null}{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="review-workspace"><div className="panel-inset review-document-panel"><div className="panel-heading compact-heading"><h3>Source Documents</h3></div>{reviewAssets.length ? <><div className="asset-selector-list">{reviewAssets.map((asset) => { const isSelected = asset.storedPath === activeReviewAsset?.storedPath; return <button className={`asset-selector ${isSelected ? "active" : ""}`} key={`${test.id}-${asset.storedPath ?? asset.name}`} type="button" onClick={() => setSelectedReviewAssetPath(asset.storedPath ?? null)}><strong>{asset.name}</strong><span>{asset.detectedRole}{asset.extractionStatus ? ` | ${asset.extractionStatus}` : ""}</span></button>; })}</div><div className="asset-viewer-shell">{renderReviewAsset(activeReviewAsset)}</div></> : <div className="feature-card"><strong>No stored source documents.</strong><p>This test can still be reviewed, but there are no uploaded source assets attached.</p></div>}</div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div></div> : null}</div>;
         })}</div>
       </section>
     </div>
   );
-}
-
-function AssetBuckets({ test }: { test: Test }) {
-  const groups = [
-    { title: "Question Assets", assets: test.assetSummary.questionFiles },
-    { title: "Answer / Hint Assets", assets: test.assetSummary.answerFiles },
-    { title: "Folder Upload", assets: test.assetSummary.folderFiles }
-  ];
-
-  return <div className="list-stack">{groups.map((group) => group.assets.length ? <div className="feature-card" key={`${test.id}-${group.title}`}><strong>{group.title}</strong><div className="list-stack compact-stack">{group.assets.map((asset) => <div className="review-card" key={`${test.id}-${group.title}-${asset.name}-${asset.storedPath ?? ""}`}><strong>{asset.name}</strong><p>Role: {asset.detectedRole}{asset.confidence ? ` | Confidence ${asset.confidence}` : ""}{asset.detectionMethod ? ` | ${asset.detectionMethod}` : ""}</p>{asset.storedPath ? <p>Stored path: {asset.storedPath}</p> : null}{asset.extractedTextPreview ? <p>Preview: {asset.extractedTextPreview}</p> : null}{asset.extractionStatus ? <p>Status: {asset.extractionStatus}</p> : null}{asset.extractionError ? <p>Extraction issue: {asset.extractionError}</p> : null}</div>)}</div></div> : null)}</div>;
-}
-
-function previewAssets(files: FileWithRelativePath[]): UploadedAsset[] {
-  return files.map((file) => ({ name: file.name, relativePath: file.webkitRelativePath || undefined, detectedRole: detectAssetRole(file.name), detectionMethod: "filename", confidence: 0.35, extractionStatus: "pending" }));
-}
-
-function renderAssetGroup(title: string, assets: UploadedAsset[]) {
-  if (assets.length === 0) {
-    return <div className="list-item" key={title}><strong>{title}</strong><p>No files selected in this bucket.</p></div>;
-  }
-
-  return <div className="list-item" key={title}><strong>{title}</strong>{assets.map((asset) => <div className="feature-card" key={`${title}-${asset.name}-${asset.relativePath ?? ""}`}><strong>{asset.name}</strong><p>Detected role: {asset.detectedRole}{asset.relativePath ? ` | ${asset.relativePath}` : ""}</p></div>)}</div>;
-}
-
-function detectAssetRole(fileName: string): UploadedAsset["detectedRole"] {
-  const name = fileName.toLowerCase();
-  if (name.includes("answer") || name.includes("key") || name.includes("ans")) {
-    return "answer-key";
-  }
-  if (name.includes("hint") || name.includes("solution") || name.includes("explanation")) {
-    return "hint-solution";
-  }
-  if (name.includes("question") || name.includes("paper") || name.includes("test") || name.includes("mock")) {
-    return "question-paper";
-  }
-  if (name.includes("folder")) {
-    return "question-folder";
-  }
-  return "unclassified";
 }
 
 function toReviewQuestionDraft(question: Question): ReviewQuestionDraft {
@@ -945,7 +861,7 @@ function getStoredAssets(test: Test) {
 
 function renderReviewAsset(asset: UploadedAsset | null) {
   if (!asset?.storedPath) {
-    return <div className="feature-card"><strong>Select a document.</strong><p>Choose an uploaded PDF or image to compare it with the parsed questions.</p></div>;
+    return <div className="feature-card"><strong>Select a document.</strong><p>Choose an uploaded PDF or image to preview it here.</p></div>;
   }
 
   const viewerKind = getViewerKind(asset);

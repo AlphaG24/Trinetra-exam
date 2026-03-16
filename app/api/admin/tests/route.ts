@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_SESSION_COOKIE } from "@/lib/auth";
 import { createManyTests, createTest, deleteTest, getSessionUser, getTests, updateTest } from "@/lib/db";
-import { deriveQuestionsFromAssets, extractAssetSummary, toStoredAssetSummary } from "@/lib/ingestion";
 import { SUBJECT_LIBRARY } from "@/lib/seed";
 import type { AdminTestPayload, AdminTestUpdatePayload, UploadedAsset } from "@/lib/types";
 
@@ -46,6 +45,9 @@ export async function POST(request: NextRequest) {
   }
   if (!payload.submissionPolicy) {
     return NextResponse.json({ error: "Submission mode is required." }, { status: 400 });
+  }
+  if (!payload.questions?.length) {
+    return NextResponse.json({ error: "Automatic parsing is disabled. Please add questions using the manual question builder." }, { status: 400 });
   }
 
   const payloads = splitBulkPayload(payload);
@@ -105,24 +107,17 @@ export async function DELETE(request: NextRequest) {
 }
 
 async function buildTestPayload(payload: AdminTestPayload): Promise<AdminTestPayload> {
-  const extractedAssetSummary = await extractAssetSummary(payload.assetSummary);
-  const autoParsed = payload.questions.length
-    ? {
-        questions: payload.questions,
-        parseSummary: {
-          source: "manual" as const,
-          parsedQuestionCount: payload.questions.length,
-          answerCoverage: 1,
-          warnings: []
-        }
-      }
-    : await deriveQuestionsFromAssets(payload.subject, extractedAssetSummary);
-
   return {
     ...payload,
-    assetSummary: toStoredAssetSummary(extractedAssetSummary),
-    questions: autoParsed.questions,
-    parseSummary: autoParsed.parseSummary
+    questionSourceType: "manual",
+    answerSourceType: "separate",
+    questions: payload.questions,
+    parseSummary: {
+      source: "manual",
+      parsedQuestionCount: payload.questions.length,
+      answerCoverage: 1,
+      warnings: ["Automatic parsing is disabled. This test was created using the manual question builder."]
+    }
   };
 }
 
