@@ -128,11 +128,23 @@ export function StudentPortal({ subjects }: StudentPortalProps) {
     let ignore = false;
 
     async function bootstrap() {
-      const response = await fetch("/api/auth/me", { credentials: "include" });
-      const payload = (await response.json()) as { user: User | null };
-      if (!ignore) {
-        setUser(payload.user);
-        setLoadingSession(false);
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch("/api/auth/me", { credentials: "include", signal: controller.signal });
+        const payload = (await response.json()) as { user: User | null };
+        if (!ignore) {
+          setUser(payload.user);
+          setLoadingSession(false);
+        }
+      } catch {
+        if (!ignore) {
+          setUser(null);
+          setLoadingSession(false);
+          setStatus("Unable to check your login session. Please refresh the page.");
+        }
+      } finally {
+        window.clearTimeout(timeout);
       }
     }
 

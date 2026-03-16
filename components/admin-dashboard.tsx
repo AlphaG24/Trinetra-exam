@@ -197,23 +197,36 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     let ignore = false;
 
     async function bootstrap() {
-      const [testsResponse, commerceResponse] = await Promise.all([
-        fetch("/api/admin/tests", { credentials: "include" }),
-        fetch("/api/admin/commerce", { credentials: "include" })
-      ]);
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 8000);
 
-      if (ignore) {
-        return;
-      }
+      try {
+        const [testsResponse, commerceResponse] = await Promise.all([
+          fetch("/api/admin/tests", { credentials: "include", signal: controller.signal }),
+          fetch("/api/admin/commerce", { credentials: "include", signal: controller.signal })
+        ]);
 
-      if (testsResponse.ok && commerceResponse.ok) {
-        const testsPayload = (await testsResponse.json()) as { tests: Test[] };
-        const commercePayload = (await commerceResponse.json()) as CommerceOverview;
-        setAuthenticated(true);
-        setTests(testsPayload.tests);
-        setCommerce(commercePayload);
+        if (ignore) {
+          return;
+        }
+
+        if (testsResponse.ok && commerceResponse.ok) {
+          const testsPayload = (await testsResponse.json()) as { tests: Test[] };
+          const commercePayload = (await commerceResponse.json()) as CommerceOverview;
+          setAuthenticated(true);
+          setTests(testsPayload.tests);
+          setCommerce(commercePayload);
+        }
+        setLoadingAuth(false);
+      } catch (error) {
+        if (!ignore) {
+          setAuthenticated(false);
+          setLoadingAuth(false);
+          setMessage(error instanceof Error ? `Unable to check admin session. ${error.message}` : "Unable to check admin session.");
+        }
+      } finally {
+        window.clearTimeout(timeout);
       }
-      setLoadingAuth(false);
     }
 
     void bootstrap();
@@ -237,19 +250,23 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   }, [authenticated]);
 
   async function refreshDashboard() {
-    const [testsResponse, commerceResponse] = await Promise.all([
-      fetch("/api/admin/tests", { credentials: "include" }),
-      fetch("/api/admin/commerce", { credentials: "include" })
-    ]);
+    try {
+      const [testsResponse, commerceResponse] = await Promise.all([
+        fetch("/api/admin/tests", { credentials: "include" }),
+        fetch("/api/admin/commerce", { credentials: "include" })
+      ]);
 
-    if (testsResponse.ok) {
-      const testsPayload = (await testsResponse.json()) as { tests: Test[] };
-      setTests(testsPayload.tests);
-    }
+      if (testsResponse.ok) {
+        const testsPayload = (await testsResponse.json()) as { tests: Test[] };
+        setTests(testsPayload.tests);
+      }
 
-    if (commerceResponse.ok) {
-      const commercePayload = (await commerceResponse.json()) as CommerceOverview;
-      setCommerce(commercePayload);
+      if (commerceResponse.ok) {
+        const commercePayload = (await commerceResponse.json()) as CommerceOverview;
+        setCommerce(commercePayload);
+      }
+    } catch {
+      // Ignore transient refresh failures.
     }
   }
 
