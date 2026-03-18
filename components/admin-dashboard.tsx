@@ -32,6 +32,17 @@ type ManualQuestionDraft = {
   answer: string;
 };
 
+type JsonImportTest = {
+  title: string;
+  subject: string;
+  durationMinutes: number;
+  submissionPolicy: Test["submissionPolicy"];
+  availabilityYears: AcademicYear[];
+  gateSyllabusOnly: boolean;
+  notes: string;
+  questions: Question[];
+};
+
 type ReviewQuestionDraft = {
   id: string;
   prompt: string;
@@ -192,6 +203,9 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     notes: ""
   });
   const [message, setMessage] = useState<string | null>(null);
+  const [jsonImportMessage, setJsonImportMessage] = useState<string | null>(null);
+  const [jsonImportBusy, setJsonImportBusy] = useState(false);
+  const [jsonImportBatch, setJsonImportBatch] = useState<JsonImportTest[] | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -333,6 +347,254 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     setManualQuestions((current) => [...current, question]);
     setDraft(initialDraft);
     setMessage(null);
+  }
+
+  function normalizeOptionList(value: unknown) {
+    if (Array.isArray(value)) {
+      return value.map((item) => String(item).trim()).filter(Boolean);
+    }
+    if (typeof value === "string") {
+      const cleaned = value.trim();
+      if (!cleaned) return [];
+      return cleaned.split(/\r?\n|\||;/).map((item) => item.trim()).filter(Boolean);
+    }
+    return [];
+  }
+
+  function resolveAnswerLetter(value: unknown, options: string[]) {
+    if (value === undefined || value === null) return "";
+    if (typeof value === "number") {
+      const index = value >= 1 ? value - 1 : value;
+      if (index >= 0 && index < options.length) {
+        return String.fromCharCode(65 + index);
+      }
+    }
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (!trimmed) return "";
+      const upper = trimmed.toUpperCase();
+      if (/^[A-Z]$/.test(upper)) {
+        return upper;
+      }
+      if (/^\d+$/.test(trimmed)) {
+        const numeric = Number(trimmed);
+        const index = numeric >= 1 ? numeric - 1 : numeric;
+        if (index >= 0 && index < options.length) {
+          return String.fromCharCode(65 + index);
+        }
+      }
+      const matchIndex = options.findIndex((option) => option.trim().toLowerCase() === trimmed.toLowerCase());
+      if (matchIndex >= 0) {
+        return String.fromCharCode(65 + matchIndex);
+      }
+    }
+    return "";
+  }
+
+  function parseJsonQuestion(raw: Record<string, unknown>, index: number): Question {
+    const rawType = String(raw.type ?? raw.questionType ?? raw.kind ?? "").toUpperCase();
+    const type = rawType === "MSQ" || rawType === "NAT" || rawType === "MCQ" ? rawType : "MCQ";
+    const prompt = String(raw.prompt ?? raw.question ?? raw.text ?? "").trim();
+    const topic = String(raw.topic ?? raw.subject ?? "General").trim();
+    if (!prompt) {
+      throw new Error(`Question ${index + 1}: Missing prompt.`);
+    }
+
+    const options = normalizeOptionList(raw.options ?? raw.choices ?? raw.choice);
+    if ((type === "MCQ" || type === "MSQ") && options.length < 2) {
+      throw new Error(`Question ${index + 1}: MCQ/MSQ needs at least 2 options.`);
+    }
+
+    const marks = Number(raw.marks ?? raw.mark ?? (type === "MSQ" ? 2 : 1));
+    const negativeMarksDefault = type === "MCQ" ? (marks >= 2 ? 0.67 : 0.33) : 0;
+    const negativeMarks = Number(raw.negativeMarks ?? raw.negative ?? negativeMarksDefault);
+
+    let answer: Question["answer"];
+    if (type === "NAT") {
+      const natAnswer = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.key ?? "";
+      answer = String(natAnswer).trim();
+    } else if (type === "MSQ") {
+      const msqRaw = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.key ?? [];
+      const items = Array.isArray(msqRaw)
+        ? msqRaw
+        : typeof msqRaw === "string"
+          ? msqRaw.split(/[,|]/)
+          : [msqRaw];
+      const normalized = items
+        .map((item) => resolveAnswerLetter(item, options))
+        .map((item) => item.trim())
+        .filter(Boolean);
+      if (!normalized.length) {
+        throw new Error(`Question ${index + 1}: MSQ answer is missing or invalid.`);
+      }
+      answer = Array.from(new Set(normalized)).sort();
+    } else {
+      const mcqRaw = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.key ?? "";
+      const letter = resolveAnswerLetter(mcqRaw, options);
+      if (!letter) {
+        throw new Error(`Question ${index + 1}: MCQ answer is missing or invalid.`);
+      }
+      answer = letter;
+    }
+
+    return {
+      id: String(raw.id ?? `json-${Date.now()}-${index}`),
+      type,
+      prompt,
+      topic: topic || "General",
+      marks: Number.isFinite(marks) ? marks : 1,
+      negativeMarks: Number.isFinite(negativeMarks) ? negativeMarks : 0,
+      options: type === "NAT" ? undefined : options,
+      answer
+    };
+  }
+
+  function parseJsonQuestions(value: unknown) {
+    if (!value) {
+      throw new Error("JSON file is empty.");
+    }
+
+    if (Array.isArray(value)) {
+      return { questions: value.map((item, index) => parseJsonQuestion(item as Record<string, unknown>, index)) };
+    }
+
+    if (typeof value === "object") {
+      const payload = value as Record<string, unknown>;
+      if (Array.isArray(payload.tests)) {
+        const tests = payload.tests.map((item, index) => {
+          const rawTest = item as Record<string, unknown>;
+          const questions = Array.isArray(rawTest.questions)
+            ? rawTest.questions.map((question, qIndex) => parseJsonQuestion(question as Record<string, unknown>, qIndex))
+            : [];
+          if (!questions.length) {
+            throw new Error(`Test ${index + 1}: Missing questions array.`);
+          }
+          return {
+            title: String(rawTest.title ?? `Imported Test ${index + 1}`).trim() || `Imported Test ${index + 1}`,
+            subject: String(rawTest.subject ?? form.subject ?? subjects[0] ?? "General Aptitude").trim(),
+            durationMinutes: Number(rawTest.durationMinutes ?? form.durationMinutes ?? 60),
+            submissionPolicy: (rawTest.submissionPolicy as Test["submissionPolicy"]) ?? form.submissionPolicy,
+            availabilityYears: Array.isArray(rawTest.availabilityYears) && rawTest.availabilityYears.length
+              ? (rawTest.availabilityYears as AcademicYear[])
+              : [...YEAR_OPTIONS],
+            gateSyllabusOnly: rawTest.gateSyllabusOnly === false ? false : true,
+            notes: String(rawTest.notes ?? "Imported from JSON file.").trim(),
+            questions
+          };
+        });
+        return { tests };
+      }
+
+      const questionsRaw = payload.questions ?? payload.items ?? payload.data;
+      if (Array.isArray(questionsRaw)) {
+        return {
+          questions: questionsRaw.map((item, index) => parseJsonQuestion(item as Record<string, unknown>, index)),
+          meta: payload
+        };
+      }
+    }
+
+    throw new Error("Unsupported JSON format. Provide a questions array or a tests array.");
+  }
+
+  async function handleJsonImport(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    setJsonImportMessage(null);
+    setJsonImportBatch(null);
+
+    try {
+      const text = await file.text();
+      const parsed = parseJsonQuestions(JSON.parse(text));
+
+      if ("tests" in parsed && parsed.tests) {
+        setJsonImportBatch(parsed.tests);
+        setJsonImportMessage(`Loaded ${parsed.tests.length} tests from JSON. Click "Create Tests From JSON" to save them.`);
+        return;
+      }
+
+      if ("questions" in parsed && parsed.questions.length) {
+        setManualQuestions(parsed.questions);
+        const meta = "meta" in parsed ? (parsed.meta as Record<string, unknown>) : undefined;
+        if (meta) {
+          setForm((current) => ({
+            ...current,
+            title: String(meta.title ?? current.title),
+            subject: String(meta.subject ?? current.subject),
+            durationMinutes: Number(meta.durationMinutes ?? current.durationMinutes),
+            submissionPolicy: (meta.submissionPolicy as Test["submissionPolicy"]) ?? current.submissionPolicy,
+            availabilityYears: Array.isArray(meta.availabilityYears) && meta.availabilityYears.length
+              ? (meta.availabilityYears as AcademicYear[])
+              : current.availabilityYears,
+            gateSyllabusOnly: meta.gateSyllabusOnly === false ? false : current.gateSyllabusOnly,
+            notes: String(meta.notes ?? current.notes)
+          }));
+        }
+        setJsonImportMessage(`Imported ${parsed.questions.length} questions into the manual builder.`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to read JSON file.";
+      setJsonImportMessage(message);
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  async function createTestsFromJsonBatch() {
+    if (!jsonImportBatch?.length) {
+      return;
+    }
+
+    setJsonImportBusy(true);
+    setJsonImportMessage(null);
+
+    try {
+      let lastTests: Test[] | null = null;
+      for (const item of jsonImportBatch) {
+        const response = await fetch("/api/admin/tests", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: item.title,
+            subject: item.subject,
+            durationMinutes: item.durationMinutes,
+            submissionPolicy: item.submissionPolicy,
+            availabilityYears: item.availabilityYears,
+            gateSyllabusOnly: item.gateSyllabusOnly,
+            notes: item.notes,
+            questionSourceType: "manual",
+            answerSourceType: "separate",
+            assetSummary: {
+              questionFiles: [] as UploadedAsset[],
+              answerFiles: [] as UploadedAsset[],
+              folderFiles: [] as UploadedAsset[]
+            },
+            questions: item.questions
+          })
+        });
+
+        const payload = (await response.json()) as { tests?: Test[]; error?: string };
+        if (!response.ok || !payload.tests) {
+          throw new Error(payload.error ?? `Unable to create ${item.title}.`);
+        }
+        lastTests = payload.tests;
+      }
+
+      if (lastTests) {
+        setTests(lastTests);
+      }
+      setJsonImportBatch(null);
+      setJsonImportMessage(`Created ${jsonImportBatch.length} tests from JSON.`);
+      await refreshDashboard();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to create tests from JSON.";
+      setJsonImportMessage(message);
+    } finally {
+      setJsonImportBusy(false);
+    }
   }
 
   async function createTest(event: React.FormEvent<HTMLFormElement>) {
@@ -697,6 +959,19 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
 
           <div className="panel panel-inset page-stack">
             <div className="panel-heading compact-heading"><h3>Manual Question Builder</h3><p>Add unlimited MCQ, MSQ, and NAT questions manually when needed.</p></div>
+            <div className="feature-card compact-stack">
+              <strong>Import Questions (JSON)</strong>
+              <p>Upload a JSON file to fill the builder automatically. You can also upload a JSON file with multiple tests.</p>
+              <input type="file" accept=".json,application/json" onChange={handleJsonImport} />
+              <div className="button-row">
+                <button className="secondary-button" type="button" onClick={createTestsFromJsonBatch} disabled={!jsonImportBatch || jsonImportBusy}>
+                  {jsonImportBusy ? "Creating..." : "Create Tests From JSON"}
+                </button>
+                {jsonImportBatch ? <span className="chip">Loaded {jsonImportBatch.length} tests</span> : null}
+              </div>
+              <p className="muted">If your JSON only contains questions, the button stays disabled and the questions load into the manual builder below.</p>
+            </div>
+            {jsonImportMessage ? <div className={`alert-banner ${resolveAlertTone(jsonImportMessage)}`}>{jsonImportMessage}</div> : null}
             <div className="stack-form compact-form">
               <label>Question Text<textarea value={draft.prompt} onChange={(event) => setDraft((current) => ({ ...current, prompt: event.target.value }))} rows={3} /></label>
               <label>Topic<input value={draft.topic} onChange={(event) => setDraft((current) => ({ ...current, topic: event.target.value }))} /></label>
