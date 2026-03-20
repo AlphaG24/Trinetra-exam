@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
       violationCount: session.violation_count,
       actionTaken: payload.actionTaken ?? "exam_continued",
       questionNumber: payload.questionNumber ?? null,
-      metadata: payload.metadata ?? null
+      metadata: payload.metadata ?? undefined
     });
 
     await insertAuditLog({
