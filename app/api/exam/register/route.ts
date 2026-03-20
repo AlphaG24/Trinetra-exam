@@ -53,12 +53,14 @@ export async function POST(request: NextRequest) {
       sessionToken = activeSession.session_token;
       sessionId = activeSession.id;
     } else {
+      const forwardedFor = request.headers.get("x-forwarded-for") ?? "";
+      const ipAddress = forwardedFor.split(",")[0]?.trim() || null;
       const created = await createSession({
         studentId: student.id,
         examId: payload.examId,
         durationMinutes: exam.duration_minutes,
         maxViolations: exam.max_violations,
-        ipAddress: request.headers.get("x-forwarded-for") ?? null,
+        ipAddress,
         userAgent: request.headers.get("user-agent") ?? null
       });
       sessionToken = created.sessionToken;
