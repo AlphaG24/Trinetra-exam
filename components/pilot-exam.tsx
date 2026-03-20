@@ -708,7 +708,7 @@ export function PilotExam({ testId }: { testId: string }) {
   }, [stage, exam?.id]);
 
   useEffect(() => {
-    if (stage !== "exam") {
+    if (stage !== "exam" || !exam) {
       violationRef.current?.stop();
       return;
     }
