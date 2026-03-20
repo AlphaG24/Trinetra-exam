@@ -14,6 +14,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  type ExamRow = {
+    id: string;
+    title: string;
+    total_questions: number;
+    duration_minutes: number;
+    total_marks: number;
+    is_active: boolean;
+    created_at: string | null;
+    scheduled_start_at?: string | null;
+  };
+
   let { data, error } = await supabaseAdmin
     .from("exams")
     .select("id, title, total_questions, duration_minutes, total_marks, is_active, created_at, scheduled_start_at")
@@ -24,7 +35,7 @@ export async function GET(request: NextRequest) {
       .from("exams")
       .select("id, title, total_questions, duration_minutes, total_marks, is_active, created_at")
       .order("created_at", { ascending: false });
-    data = retry.data;
+    data = (retry.data ?? []).map((row) => ({ ...row, scheduled_start_at: null }));
     error = retry.error;
   }
 
@@ -32,5 +43,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return NextResponse.json({ exams: data ?? [] });
+  return NextResponse.json({ exams: (data ?? []) as ExamRow[] });
 }
