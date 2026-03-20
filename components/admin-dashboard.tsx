@@ -138,6 +138,21 @@ type CouponFormState = {
   expiresAt: string;
 };
 
+function normalizeScheduledStart(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return "";
+  }
+  if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return trimmed;
+  }
+  return parsed.toISOString();
+}
+
 const initialDraft: ManualQuestionDraft = {
   prompt: "",
   topic: "",
@@ -714,6 +729,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             availabilityYears: item.availabilityYears,
             gateSyllabusOnly: item.gateSyllabusOnly,
             notes: item.notes,
+            scheduledStart: normalizeScheduledStart(item.scheduledStart ?? ""),
             questionSourceType: "manual",
             answerSourceType: "separate",
             assetSummary: {
@@ -754,7 +770,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         title: item.title,
         subject: item.subject,
         durationMinutes: item.durationMinutes,
-        scheduledStart: item.scheduledStart,
+        scheduledStart: normalizeScheduledStart(item.scheduledStart ?? ""),
         notes: item.notes,
         questions: item.questions
       }))
@@ -763,7 +779,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           title: form.title.trim(),
           subject: form.subject,
           durationMinutes: form.durationMinutes,
-          scheduledStart: form.scheduledStart,
+          scheduledStart: normalizeScheduledStart(form.scheduledStart ?? ""),
           notes: form.notes,
           questions: manualQuestions
         }]
@@ -909,6 +925,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          scheduledStart: normalizeScheduledStart(form.scheduledStart ?? ""),
           questionSourceType: "manual",
           answerSourceType: "separate",
           notes:
