@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Submission mode is required." }, { status: 400 });
   }
   if (!payload.questions?.length) {
-    return NextResponse.json({ error: "Automatic parsing is disabled. Please add questions using the manual question builder." }, { status: 400 });
+    return NextResponse.json({ error: "Please add questions using the manual builder or JSON import." }, { status: 400 });
   }
 
   const payloads = splitBulkPayload(payload);
@@ -111,13 +111,7 @@ async function buildTestPayload(payload: AdminTestPayload): Promise<AdminTestPay
     ...payload,
     questionSourceType: "manual",
     answerSourceType: "separate",
-    questions: payload.questions,
-    parseSummary: {
-      source: "manual",
-      parsedQuestionCount: payload.questions.length,
-      answerCoverage: 1,
-      warnings: ["Automatic parsing is disabled. This test was created using the manual question builder."]
-    }
+    questions: payload.questions
   };
 }
 

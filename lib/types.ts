@@ -210,6 +210,11 @@ export type AttemptRecord = {
   testId: string;
   testTitle: string;
   studentName: string;
+  rollNumber?: string;
+  studentEmail?: string;
+  branch?: string;
+  section?: string;
+  registrationId?: string;
   userId?: string;
   year: AcademicYear;
   subject: string;
@@ -225,6 +230,54 @@ export type AttemptRecord = {
   submissionMode: "manual" | "auto";
   aiAnalysis: AnalysisEntry[];
   questionBreakdown: QuestionBreakdown[];
+};
+
+export type ExamRegistration = {
+  id: string;
+  testId: string;
+  fullName: string;
+  rollNumber: string;
+  email: string;
+  branch: string;
+  section: string;
+  status: "active" | "completed";
+  sessionToken?: string;
+  createdAt: string;
+  startedAt?: string;
+  completedAt?: string;
+  violationCount: number;
+};
+
+export type ExamSession = {
+  token: string;
+  registrationId: string;
+  testId: string;
+  rollNumber: string;
+  answers: Record<string, AttemptAnswer>;
+  createdAt: string;
+  lastSavedAt: string;
+};
+
+export type ExamViolation = {
+  id: string;
+  registrationId: string;
+  testId: string;
+  rollNumber: string;
+  type: "blur" | "visibility" | "fullscreen" | "copy" | "paste" | "contextmenu" | "other";
+  createdAt: string;
+};
+
+export type ExamFeedback = {
+  id: string;
+  registrationId: string;
+  testId: string;
+  rollNumber: string;
+  difficultyRating: number;
+  uiRating: number;
+  calculatorRating: number;
+  issues?: string;
+  suggestions?: string;
+  submittedAt: string;
 };
 
 export type LiveExamSession = {
@@ -254,6 +307,10 @@ export type Database = {
   subjects: string[];
   tests: Test[];
   attempts: AttemptRecord[];
+  examRegistrations: ExamRegistration[];
+  examSessions: ExamSession[];
+  examViolations: ExamViolation[];
+  examFeedback: ExamFeedback[];
   liveExamSessions: LiveExamSession[];
   feedbackEntries: FeedbackEntry[];
   users: User[];
@@ -333,6 +390,11 @@ export type AdminTestUpdatePayload = {
 export type SubmitAttemptPayload = {
   testId: string;
   studentName: string;
+  rollNumber?: string;
+  studentEmail?: string;
+  branch?: string;
+  section?: string;
+  registrationId?: string;
   userId?: string;
   year: AcademicYear;
   startedAt: string;

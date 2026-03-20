@@ -42,3 +42,9 @@ export const createContributorListing: DbModule["createContributorListing"] = (.
 export const reviewContributorListing: DbModule["reviewContributorListing"] = (...args) => getImpl().reviewContributorListing(...args);
 export const getAdminCommerceOverview: DbModule["getAdminCommerceOverview"] = (...args) => getImpl().getAdminCommerceOverview(...args);
 export const exportAttemptsCsv: DbModule["exportAttemptsCsv"] = (...args) => getImpl().exportAttemptsCsv(...args);
+export const registerExamCandidate: DbModule["registerExamCandidate"] = (...args) => getImpl().registerExamCandidate(...args);
+export const getExamSessionByToken: DbModule["getExamSessionByToken"] = (...args) => getImpl().getExamSessionByToken(...args);
+export const autosaveExamSession: DbModule["autosaveExamSession"] = (...args) => getImpl().autosaveExamSession(...args);
+export const recordExamViolation: DbModule["recordExamViolation"] = (...args) => getImpl().recordExamViolation(...args);
+export const submitExamAttempt: DbModule["submitExamAttempt"] = (...args) => getImpl().submitExamAttempt(...args);
+export const submitExamFeedback: DbModule["submitExamFeedback"] = (...args) => getImpl().submitExamFeedback(...args);

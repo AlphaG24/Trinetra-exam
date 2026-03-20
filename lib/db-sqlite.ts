@@ -8,6 +8,7 @@ import {
   AdminLoginPayload,
   AdminTestPayload,
   AdminTestUpdatePayload,
+  AttemptAnswer,
   AttemptRecord,
   CatalogSeriesView,
   ContributorListing,
@@ -18,6 +19,10 @@ import {
   CreateSeriesPayload,
   Database,
   Enrollment,
+  ExamFeedback,
+  ExamRegistration,
+  ExamSession,
+  ExamViolation,
   FeedbackEntry,
   LiveExamSession,
   Purchase,
@@ -184,6 +189,11 @@ function getDatabase() {
       test_id TEXT NOT NULL,
       test_title TEXT NOT NULL,
       student_name TEXT NOT NULL,
+      roll_number TEXT,
+      student_email TEXT,
+      branch TEXT,
+      section TEXT,
+      registration_id TEXT,
       user_id TEXT,
       year TEXT NOT NULL,
       subject TEXT NOT NULL,
@@ -199,6 +209,50 @@ function getDatabase() {
       submission_mode TEXT NOT NULL,
       ai_analysis_json TEXT NOT NULL,
       question_breakdown_json TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS exam_registrations (
+      id TEXT PRIMARY KEY,
+      test_id TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      roll_number TEXT NOT NULL,
+      email TEXT NOT NULL,
+      branch TEXT NOT NULL,
+      section TEXT NOT NULL,
+      status TEXT NOT NULL,
+      session_token TEXT,
+      created_at TEXT NOT NULL,
+      started_at TEXT,
+      completed_at TEXT,
+      violation_count INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS exam_sessions (
+      token TEXT PRIMARY KEY,
+      registration_id TEXT NOT NULL,
+      test_id TEXT NOT NULL,
+      roll_number TEXT NOT NULL,
+      answers_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      last_saved_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS exam_violations (
+      id TEXT PRIMARY KEY,
+      registration_id TEXT NOT NULL,
+      test_id TEXT NOT NULL,
+      roll_number TEXT NOT NULL,
+      type TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS exam_feedback (
+      id TEXT PRIMARY KEY,
+      registration_id TEXT NOT NULL,
+      test_id TEXT NOT NULL,
+      roll_number TEXT NOT NULL,
+      difficulty_rating INTEGER NOT NULL,
+      ui_rating INTEGER NOT NULL,
+      calculator_rating INTEGER NOT NULL,
+      issues TEXT,
+      suggestions TEXT,
+      submitted_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS live_exam_sessions (
       id TEXT PRIMARY KEY,
@@ -307,6 +361,39 @@ function getDatabase() {
   } catch {}
   try {
     database.exec(`ALTER TABLE purchases ADD COLUMN wallet_applied_amount REAL NOT NULL DEFAULT 0`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE attempts ADD COLUMN roll_number TEXT`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE attempts ADD COLUMN student_email TEXT`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE attempts ADD COLUMN branch TEXT`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE attempts ADD COLUMN section TEXT`);
+  } catch {}
+  try {
+    database.exec(`ALTER TABLE attempts ADD COLUMN registration_id TEXT`);
+  } catch {}
+  try {
+    database.exec(`CREATE INDEX IF NOT EXISTS idx_exam_reg_roll ON exam_registrations(roll_number)`);
+  } catch {}
+  try {
+    database.exec(`CREATE INDEX IF NOT EXISTS idx_exam_reg_test ON exam_registrations(test_id)`);
+  } catch {}
+  try {
+    database.exec(`CREATE INDEX IF NOT EXISTS idx_exam_reg_status ON exam_registrations(status)`);
+  } catch {}
+  try {
+    database.exec(`CREATE INDEX IF NOT EXISTS idx_attempts_roll ON attempts(roll_number)`);
+  } catch {}
+  try {
+    database.exec(`CREATE INDEX IF NOT EXISTS idx_attempts_test ON attempts(test_id)`);
+  } catch {}
+  try {
+    database.exec(`CREATE INDEX IF NOT EXISTS idx_attempts_completed_at ON attempts(completed_at)`);
   } catch {}
 
   bootstrapDatabase(database);
@@ -561,6 +648,11 @@ function normalizeAttempt(attempt: Partial<AttemptRecord>): AttemptRecord {
     testId: attempt.testId || "",
     testTitle: attempt.testTitle || "",
     studentName: attempt.studentName || "Student",
+    rollNumber: attempt.rollNumber,
+    studentEmail: attempt.studentEmail,
+    branch: attempt.branch,
+    section: attempt.section,
+    registrationId: attempt.registrationId,
     userId: attempt.userId,
     year: (attempt.year as AcademicYear) || "1st Year",
     subject: attempt.subject || "",
@@ -616,9 +708,34 @@ function insertEnrollment(db: DatabaseSync, enrollment: Enrollment) {
 }
 
 function insertAttempt(db: DatabaseSync, attempt: AttemptRecord) {
-  db.prepare(`INSERT OR REPLACE INTO attempts (attempt_id, test_id, test_title, student_name, user_id, year, subject, score, total_marks, correct_count, wrong_count, skipped_count, answered_count, time_spent_seconds, started_at, completed_at, submission_mode, ai_analysis_json, question_breakdown_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(attempt.attemptId, attempt.testId, attempt.testTitle, attempt.studentName, attempt.userId || null, attempt.year, attempt.subject, attempt.score, attempt.totalMarks, attempt.correctCount, attempt.wrongCount, attempt.skippedCount, attempt.answeredCount, attempt.timeSpentSeconds, attempt.startedAt, attempt.completedAt, attempt.submissionMode, toJson(attempt.aiAnalysis), toJson(attempt.questionBreakdown));
+  db.prepare(`INSERT OR REPLACE INTO attempts (attempt_id, test_id, test_title, student_name, roll_number, student_email, branch, section, registration_id, user_id, year, subject, score, total_marks, correct_count, wrong_count, skipped_count, answered_count, time_spent_seconds, started_at, completed_at, submission_mode, ai_analysis_json, question_breakdown_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(
+      attempt.attemptId,
+      attempt.testId,
+      attempt.testTitle,
+      attempt.studentName,
+      attempt.rollNumber || null,
+      attempt.studentEmail || null,
+      attempt.branch || null,
+      attempt.section || null,
+      attempt.registrationId || null,
+      attempt.userId || null,
+      attempt.year,
+      attempt.subject,
+      attempt.score,
+      attempt.totalMarks,
+      attempt.correctCount,
+      attempt.wrongCount,
+      attempt.skippedCount,
+      attempt.answeredCount,
+      attempt.timeSpentSeconds,
+      attempt.startedAt,
+      attempt.completedAt,
+      attempt.submissionMode,
+      toJson(attempt.aiAnalysis),
+      toJson(attempt.questionBreakdown)
+    );
 }
 
 function mapUser(row: Record<string, unknown>): User {
@@ -731,6 +848,11 @@ function mapAttempt(row: Record<string, unknown>): AttemptRecord {
     testId: String(row.test_id),
     testTitle: String(row.test_title),
     studentName: String(row.student_name),
+    rollNumber: row.roll_number ? String(row.roll_number) : undefined,
+    studentEmail: row.student_email ? String(row.student_email) : undefined,
+    branch: row.branch ? String(row.branch) : undefined,
+    section: row.section ? String(row.section) : undefined,
+    registrationId: row.registration_id ? String(row.registration_id) : undefined,
     userId: row.user_id ? String(row.user_id) : undefined,
     year: row.year as AcademicYear,
     subject: String(row.subject),
@@ -746,6 +868,62 @@ function mapAttempt(row: Record<string, unknown>): AttemptRecord {
     submissionMode: row.submission_mode as AttemptRecord["submissionMode"],
     aiAnalysis: fromJson(row.ai_analysis_json, []),
     questionBreakdown: fromJson(row.question_breakdown_json, [])
+  };
+}
+
+function mapExamRegistration(row: Record<string, unknown>): ExamRegistration {
+  return {
+    id: String(row.id),
+    testId: String(row.test_id),
+    fullName: String(row.full_name),
+    rollNumber: String(row.roll_number),
+    email: String(row.email),
+    branch: String(row.branch),
+    section: String(row.section),
+    status: row.status as ExamRegistration["status"],
+    sessionToken: row.session_token ? String(row.session_token) : undefined,
+    createdAt: String(row.created_at),
+    startedAt: row.started_at ? String(row.started_at) : undefined,
+    completedAt: row.completed_at ? String(row.completed_at) : undefined,
+    violationCount: Number(row.violation_count || 0)
+  };
+}
+
+function mapExamSession(row: Record<string, unknown>): ExamSession {
+  return {
+    token: String(row.token),
+    registrationId: String(row.registration_id),
+    testId: String(row.test_id),
+    rollNumber: String(row.roll_number),
+    answers: fromJson(row.answers_json, {}),
+    createdAt: String(row.created_at),
+    lastSavedAt: String(row.last_saved_at)
+  };
+}
+
+function mapExamViolation(row: Record<string, unknown>): ExamViolation {
+  return {
+    id: String(row.id),
+    registrationId: String(row.registration_id),
+    testId: String(row.test_id),
+    rollNumber: String(row.roll_number),
+    type: row.type as ExamViolation["type"],
+    createdAt: String(row.created_at)
+  };
+}
+
+function mapExamFeedback(row: Record<string, unknown>): ExamFeedback {
+  return {
+    id: String(row.id),
+    registrationId: String(row.registration_id),
+    testId: String(row.test_id),
+    rollNumber: String(row.roll_number),
+    difficultyRating: Number(row.difficulty_rating),
+    uiRating: Number(row.ui_rating),
+    calculatorRating: Number(row.calculator_rating),
+    issues: row.issues ? String(row.issues) : undefined,
+    suggestions: row.suggestions ? String(row.suggestions) : undefined,
+    submittedAt: String(row.submitted_at)
   };
 }
 
@@ -818,6 +996,22 @@ function getFeedbackEntriesSync(db = getDatabase()) {
   return db.prepare("SELECT * FROM feedback_entries ORDER BY created_at DESC").all().map((row) => mapFeedbackEntry(row as Record<string, unknown>));
 }
 
+function getExamRegistrationsSync(db = getDatabase()) {
+  return db.prepare("SELECT * FROM exam_registrations ORDER BY created_at DESC").all().map((row) => mapExamRegistration(row as Record<string, unknown>));
+}
+
+function getExamSessionsSync(db = getDatabase()) {
+  return db.prepare("SELECT * FROM exam_sessions ORDER BY last_saved_at DESC").all().map((row) => mapExamSession(row as Record<string, unknown>));
+}
+
+function getExamViolationsSync(db = getDatabase()) {
+  return db.prepare("SELECT * FROM exam_violations ORDER BY created_at DESC").all().map((row) => mapExamViolation(row as Record<string, unknown>));
+}
+
+function getExamFeedbackSync(db = getDatabase()) {
+  return db.prepare("SELECT * FROM exam_feedback ORDER BY submitted_at DESC").all().map((row) => mapExamFeedback(row as Record<string, unknown>));
+}
+
 export async function readDb(): Promise<Database> {
   const db = getDatabase();
   const subjects = dedupe([...SUBJECT_LIBRARY, ...getTestsSync(db).map((test) => test.subject)]).sort((a, b) => a.localeCompare(b));
@@ -845,6 +1039,10 @@ export async function readDb(): Promise<Database> {
     subjects,
     tests: getTestsSync(db),
     attempts: getAttemptsSync(db),
+    examRegistrations: getExamRegistrationsSync(db),
+    examSessions: getExamSessionsSync(db),
+    examViolations: getExamViolationsSync(db),
+    examFeedback: getExamFeedbackSync(db),
     liveExamSessions: getLiveExamSessionsSync(db),
     feedbackEntries: getFeedbackEntriesSync(db),
     users: getAllUsers(db),
@@ -1365,6 +1563,179 @@ export async function submitAttempt(payload: SubmitAttemptPayload) {
   return attempt;
 }
 
+export async function registerExamCandidate(payload: {
+  testId: string;
+  fullName: string;
+  rollNumber: string;
+  email: string;
+  branch: string;
+  section: string;
+}) {
+  const db = getDatabase();
+  const existingRow = db.prepare("SELECT * FROM exam_registrations WHERE test_id = ? AND roll_number = ?")
+    .get(payload.testId, payload.rollNumber) as Record<string, unknown> | undefined;
+  if (existingRow && String(existingRow.status) === "completed") {
+    throw new Error("You have already completed this exam.");
+  }
+
+  const token = existingRow?.session_token ? String(existingRow.session_token) : `exam-${randomUUID()}`;
+  const createdAt = nowIso();
+
+  if (existingRow) {
+    db.prepare(`UPDATE exam_registrations SET full_name = ?, email = ?, branch = ?, section = ?, session_token = ? WHERE id = ?`)
+      .run(payload.fullName, payload.email, payload.branch, payload.section, token, String(existingRow.id));
+  } else {
+    db.prepare(`INSERT INTO exam_registrations (id, test_id, full_name, roll_number, email, branch, section, status, session_token, created_at, violation_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(
+        `examreg-${randomUUID()}`,
+        payload.testId,
+        payload.fullName,
+        payload.rollNumber,
+        payload.email,
+        payload.branch,
+        payload.section,
+        "active",
+        token,
+        createdAt,
+        0
+      );
+  }
+
+  const registrationRow = db.prepare("SELECT * FROM exam_registrations WHERE test_id = ? AND roll_number = ?")
+    .get(payload.testId, payload.rollNumber) as Record<string, unknown>;
+
+  const sessionRow = db.prepare("SELECT * FROM exam_sessions WHERE token = ?").get(token) as Record<string, unknown> | undefined;
+  if (!sessionRow) {
+    db.prepare(`INSERT OR REPLACE INTO exam_sessions (token, registration_id, test_id, roll_number, answers_json, created_at, last_saved_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(token, String(registrationRow.id), payload.testId, payload.rollNumber, toJson({}), createdAt, createdAt);
+  }
+
+  return { registration: mapExamRegistration(registrationRow), sessionToken: token };
+}
+
+export async function getExamSessionByToken(token?: string | null) {
+  if (!token) {
+    return null;
+  }
+  const db = getDatabase();
+  const registrationRow = db.prepare("SELECT * FROM exam_registrations WHERE session_token = ?").get(token) as Record<string, unknown> | undefined;
+  if (!registrationRow) {
+    return null;
+  }
+  const registration = mapExamRegistration(registrationRow);
+  if (registration.status === "completed") {
+    return { status: "completed" as const, registration };
+  }
+  const sessionRow = db.prepare("SELECT * FROM exam_sessions WHERE token = ?").get(token) as Record<string, unknown> | undefined;
+  const session = sessionRow ? mapExamSession(sessionRow) : {
+    token,
+    registrationId: registration.id,
+    testId: registration.testId,
+    rollNumber: registration.rollNumber,
+    answers: {},
+    createdAt: registration.createdAt,
+    lastSavedAt: registration.createdAt
+  };
+  const database = await readDb();
+  const test = database.tests.find((item) => item.id === registration.testId);
+  if (!test) {
+    throw new Error("Test not found.");
+  }
+  return { status: "active" as const, registration, session, test };
+}
+
+export async function autosaveExamSession(token: string, answers: Record<string, AttemptAnswer>) {
+  const db = getDatabase();
+  const now = nowIso();
+  const registrationRow = db.prepare("SELECT * FROM exam_registrations WHERE session_token = ?").get(token) as Record<string, unknown> | undefined;
+  if (!registrationRow) {
+    throw new Error("Session not found.");
+  }
+  if (!registrationRow.started_at) {
+    db.prepare("UPDATE exam_registrations SET started_at = ? WHERE id = ?").run(now, String(registrationRow.id));
+  }
+  db.prepare("UPDATE exam_sessions SET answers_json = ?, last_saved_at = ? WHERE token = ?").run(toJson(answers), now, token);
+  const sessionRow = db.prepare("SELECT * FROM exam_sessions WHERE token = ?").get(token) as Record<string, unknown>;
+  return mapExamSession(sessionRow);
+}
+
+export async function recordExamViolation(token: string, type: ExamViolation["type"]) {
+  const db = getDatabase();
+  const registrationRow = db.prepare("SELECT * FROM exam_registrations WHERE session_token = ?").get(token) as Record<string, unknown> | undefined;
+  if (!registrationRow) {
+    throw new Error("Session not found.");
+  }
+  const now = nowIso();
+  db.prepare("INSERT INTO exam_violations (id, registration_id, test_id, roll_number, type, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(`violation-${randomUUID()}`, String(registrationRow.id), String(registrationRow.test_id), String(registrationRow.roll_number), type, now);
+  const nextCount = Number(registrationRow.violation_count || 0) + 1;
+  db.prepare("UPDATE exam_registrations SET violation_count = ? WHERE id = ?").run(nextCount, String(registrationRow.id));
+  return { violationCount: nextCount };
+}
+
+export async function submitExamAttempt(token: string, submissionMode: "manual" | "auto", answers: Record<string, AttemptAnswer>) {
+  const sessionData = await getExamSessionByToken(token);
+  if (!sessionData || sessionData.status !== "active") {
+    throw new Error("Session not found.");
+  }
+  const { registration, test } = sessionData;
+
+  const startedAt = registration.startedAt || sessionData.session.createdAt;
+  const attemptPayload: SubmitAttemptPayload = {
+    testId: test.id,
+    studentName: registration.fullName,
+    rollNumber: registration.rollNumber,
+    studentEmail: registration.email,
+    branch: registration.branch,
+    section: registration.section,
+    registrationId: registration.id,
+    year: "Passout",
+    startedAt,
+    submissionMode,
+    answers
+  };
+  const attempt = evaluateAttempt(test, attemptPayload);
+  attempt.rollNumber = registration.rollNumber;
+  attempt.studentEmail = registration.email;
+  attempt.branch = registration.branch;
+  attempt.section = registration.section;
+  attempt.registrationId = registration.id;
+
+  const db = getDatabase();
+  insertAttempt(db, attempt);
+  const completedAt = nowIso();
+  db.prepare("UPDATE exam_registrations SET status = 'completed', completed_at = ? WHERE id = ?").run(completedAt, registration.id);
+  db.prepare("DELETE FROM exam_sessions WHERE token = ?").run(token);
+  return { attempt, registration: { ...registration, status: "completed", completedAt } };
+}
+
+export async function submitExamFeedback(token: string, payload: { difficultyRating: number; uiRating: number; calculatorRating: number; issues?: string; suggestions?: string }) {
+  const db = getDatabase();
+  const registrationRow = db.prepare("SELECT * FROM exam_registrations WHERE session_token = ?").get(token) as Record<string, unknown> | undefined;
+  if (!registrationRow) {
+    throw new Error("Session not found.");
+  }
+  const now = nowIso();
+  db.prepare(`INSERT INTO exam_feedback (id, registration_id, test_id, roll_number, difficulty_rating, ui_rating, calculator_rating, issues, suggestions, submitted_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(
+      `feedback-${randomUUID()}`,
+      String(registrationRow.id),
+      String(registrationRow.test_id),
+      String(registrationRow.roll_number),
+      payload.difficultyRating,
+      payload.uiRating,
+      payload.calculatorRating,
+      payload.issues || null,
+      payload.suggestions || null,
+      now
+    );
+  db.prepare("UPDATE exam_registrations SET session_token = NULL WHERE id = ?").run(String(registrationRow.id));
+  return { submittedAt: now };
+}
+
 export async function trackLiveExamSession(userId: string, payload: TrackLiveExamSessionPayload) {
   const db = getDatabase();
   const user = getAllUsers(db).find((item) => item.id === userId);
@@ -1513,7 +1884,10 @@ export async function exportAttemptsCsv() {
     return {
       attemptId: attempt.attemptId,
       studentName: attempt.studentName,
-      email: user?.email ?? "",
+      rollNumber: attempt.rollNumber ?? "",
+      email: attempt.studentEmail ?? user?.email ?? "",
+      branch: attempt.branch ?? "",
+      section: attempt.section ?? "",
       year: attempt.year,
       subject: attempt.subject,
       seriesTitle: series?.title ?? "",
@@ -1531,7 +1905,7 @@ export async function exportAttemptsCsv() {
     };
   });
   const headers = Object.keys(rows[0] ?? {
-    attemptId: "", studentName: "", email: "", year: "", subject: "", seriesTitle: "", testTitle: "", score: "", totalMarks: "", correctCount: "", wrongCount: "", skippedCount: "", answeredCount: "", timeSpentSeconds: "", startedAt: "", completedAt: "", submissionMode: ""
+    attemptId: "", studentName: "", rollNumber: "", email: "", branch: "", section: "", year: "", subject: "", seriesTitle: "", testTitle: "", score: "", totalMarks: "", correctCount: "", wrongCount: "", skippedCount: "", answeredCount: "", timeSpentSeconds: "", startedAt: "", completedAt: "", submissionMode: ""
   });
   const csv = [headers.join(","), ...rows.map((row) => headers.map((header) => `"${String((row as Record<string, unknown>)[header] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n");
   return csv;

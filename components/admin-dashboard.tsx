@@ -11,11 +11,11 @@ import type {
   Question,
   Test,
   TestSeries,
-  UploadedAsset,
   User,
   ValidityPlan
 } from "@/lib/types";
 import { DEFAULT_VALIDITY_PLANS, YEAR_OPTIONS } from "@/lib/seed";
+import { supabase } from "@/lib/supabaseClient";
 
 type AdminDashboardProps = {
   subjects: string[];
@@ -103,6 +103,16 @@ type CommerceOverview = {
   }>;
 };
 
+type SupabaseExam = {
+  id: string;
+  title: string;
+  total_questions: number;
+  duration_minutes: number;
+  total_marks: number;
+  is_active: boolean;
+  created_at?: string;
+};
+
 type SeriesFormState = {
   title: string;
   subject: string;
@@ -172,6 +182,20 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [savingReview, setSavingReview] = useState(false);
   const [tests, setTests] = useState(initialTests);
   const [commerce, setCommerce] = useState<CommerceOverview>(emptyCommerce);
+  const [supabaseExams, setSupabaseExams] = useState<SupabaseExam[]>([]);
+  const [supabaseMessage, setSupabaseMessage] = useState<string | null>(null);
+  const [supabaseBusy, setSupabaseBusy] = useState(false);
+  const [supabaseSyncBusy, setSupabaseSyncBusy] = useState(false);
+  const [liveExamSessions, setLiveExamSessions] = useState<Array<{
+    session_id: string;
+    student_name: string;
+    roll_number: string;
+    exam_id: string;
+    started_at: string;
+    last_activity: string;
+    violation_count: number;
+    answered_count: number;
+  }>>([]);
   const [credentials, setCredentials] = useState({
     email: "",
     password: ""
@@ -179,7 +203,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [manualQuestions, setManualQuestions] = useState<Question[]>([]);
   const [draft, setDraft] = useState<ManualQuestionDraft>(initialDraft);
   const [reviewDraft, setReviewDraft] = useState<ReviewDraft | null>(null);
-  const [selectedReviewAssetPath, setSelectedReviewAssetPath] = useState<string | null>(null);
   const [seriesForm, setSeriesForm] = useState<SeriesFormState>(() => buildSeriesForm(subjects));
   const [couponForm, setCouponForm] = useState<CouponFormState>({
     code: "",
@@ -206,6 +229,8 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [jsonImportMessage, setJsonImportMessage] = useState<string | null>(null);
   const [jsonImportBusy, setJsonImportBusy] = useState(false);
   const [jsonImportBatch, setJsonImportBatch] = useState<JsonImportTest[] | null>(null);
+  const [jsonFileName, setJsonFileName] = useState<string | null>(null);
+  const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -264,6 +289,13 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     };
   }, [authenticated]);
 
+  useEffect(() => {
+    if (!authenticated) {
+      return;
+    }
+    void refreshSupabaseExams();
+  }, [authenticated]);
+
   async function refreshDashboard() {
     try {
       const [testsResponse, commerceResponse] = await Promise.all([
@@ -284,6 +316,48 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       // Ignore transient refresh failures.
     }
   }
+
+  async function refreshSupabaseExams() {
+    try {
+      const response = await fetch("/api/admin/exam/list", { credentials: "include" });
+      if (!response.ok) {
+        return;
+      }
+      const payload = (await response.json()) as { exams?: SupabaseExam[] };
+      setSupabaseExams(payload.exams ?? []);
+    } catch {
+      // Ignore transient refresh failures.
+    }
+  }
+
+  async function refreshLiveExamSessions() {
+    try {
+      const response = await fetch("/api/admin/exam/live", { credentials: "include" });
+      if (!response.ok) {
+        return;
+      }
+      const payload = (await response.json()) as { sessions?: typeof liveExamSessions };
+      setLiveExamSessions(payload.sessions ?? []);
+    } catch {
+      // Ignore live refresh failures.
+    }
+  }
+
+  useEffect(() => {
+    if (!authenticated) {
+      return;
+    }
+    void refreshLiveExamSessions();
+    const channel = supabase
+      .channel("live-exam-sessions")
+      .on("postgres_changes", { event: "*", schema: "public", table: "exam_sessions" }, () => {
+        void refreshLiveExamSessions();
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [authenticated]);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -311,7 +385,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     setAuthenticated(false);
     setMessage(null);
     setReviewDraft(null);
-    setSelectedReviewAssetPath(null);
   }
 
   function addManualQuestion() {
@@ -358,6 +431,20 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       if (!cleaned) return [];
       return cleaned.split(/\r?\n|\||;/).map((item) => item.trim()).filter(Boolean);
     }
+    if (value && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      const orderedKeys = ["a", "b", "c", "d", "e", "A", "B", "C", "D", "E"];
+      const entries = orderedKeys
+        .filter((key) => record[key] !== undefined)
+        .map((key) => String(record[key]).trim())
+        .filter(Boolean);
+      if (entries.length) {
+        return entries;
+      }
+      return Object.values(record)
+        .map((item) => String(item).trim())
+        .filter(Boolean);
+    }
     return [];
   }
 
@@ -392,29 +479,43 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   }
 
   function parseJsonQuestion(raw: Record<string, unknown>, index: number): Question {
-    const rawType = String(raw.type ?? raw.questionType ?? raw.kind ?? "").toUpperCase();
+    const rawType = String(raw.type ?? raw.questionType ?? raw.kind ?? raw.question_type ?? "").toUpperCase();
     const type = rawType === "MSQ" || rawType === "NAT" || rawType === "MCQ" ? rawType : "MCQ";
-    const prompt = String(raw.prompt ?? raw.question ?? raw.text ?? "").trim();
-    const topic = String(raw.topic ?? raw.subject ?? "General").trim();
+    const prompt = extractPrompt(raw).trim();
+    const topic = String(raw.topic ?? raw.subject ?? raw.section ?? "General").trim();
     if (!prompt) {
       throw new Error(`Question ${index + 1}: Missing prompt.`);
     }
 
-    const options = normalizeOptionList(raw.options ?? raw.choices ?? raw.choice);
+    const options = normalizeOptionList(
+      raw.options ??
+      raw.choices ??
+      raw.choice ??
+      raw.answers ??
+      raw.optionsList ??
+      raw.option_list ??
+      raw.mcq_options ??
+      raw.option ??
+      raw.options_map ??
+      raw.options_dict ??
+      raw.optionsSet ??
+      (typeof raw.question === "object" ? (raw.question as Record<string, unknown>).options : undefined) ??
+      raw.options
+    );
     if ((type === "MCQ" || type === "MSQ") && options.length < 2) {
       throw new Error(`Question ${index + 1}: MCQ/MSQ needs at least 2 options.`);
     }
 
-    const marks = Number(raw.marks ?? raw.mark ?? (type === "MSQ" ? 2 : 1));
+    const marks = Number(raw.marks ?? raw.mark ?? raw.score ?? raw.points ?? raw.max_marks ?? raw.maximum_marks ?? (type === "MSQ" ? 2 : 1));
     const negativeMarksDefault = type === "MCQ" ? (marks >= 2 ? 0.67 : 0.33) : 0;
     const negativeMarks = Number(raw.negativeMarks ?? raw.negative ?? negativeMarksDefault);
 
     let answer: Question["answer"];
     if (type === "NAT") {
-      const natAnswer = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.key ?? "";
+      const natAnswer = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.correct_answer ?? raw.key ?? raw.solution ?? raw.correct_option ?? "";
       answer = String(natAnswer).trim();
     } else if (type === "MSQ") {
-      const msqRaw = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.key ?? [];
+      const msqRaw = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.correct_answer ?? raw.key ?? raw.solution ?? raw.correct_option ?? [];
       const items = Array.isArray(msqRaw)
         ? msqRaw
         : typeof msqRaw === "string"
@@ -429,7 +530,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       }
       answer = Array.from(new Set(normalized)).sort();
     } else {
-      const mcqRaw = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.key ?? "";
+      const mcqRaw = raw.answer ?? raw.correct ?? raw.correctAnswer ?? raw.correct_answer ?? raw.key ?? raw.solution ?? raw.correct_option ?? "";
       const letter = resolveAnswerLetter(mcqRaw, options);
       if (!letter) {
         throw new Error(`Question ${index + 1}: MCQ answer is missing or invalid.`);
@@ -449,6 +550,21 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     };
   }
 
+  function extractPrompt(raw: Record<string, unknown>) {
+    const direct = raw.prompt ?? raw.question ?? raw.text ?? raw.question_text ?? raw.questionText ?? raw.statement ?? raw.title ?? "";
+    if (typeof direct === "string") {
+      return direct;
+    }
+    if (typeof raw.question === "object" && raw.question) {
+      const nested = raw.question as Record<string, unknown>;
+      const nestedPrompt = nested.prompt ?? nested.text ?? nested.question ?? nested.question_text ?? nested.statement ?? "";
+      if (typeof nestedPrompt === "string") {
+        return nestedPrompt;
+      }
+    }
+    return "";
+  }
+
   function parseJsonQuestions(value: unknown) {
     if (!value) {
       throw new Error("JSON file is empty.");
@@ -460,6 +576,20 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
 
     if (typeof value === "object") {
       const payload = value as Record<string, unknown>;
+      function resolveDurationMinutes(raw: Record<string, unknown>, fallback: number) {
+        const timerValue = Number(raw.durationMinutes ?? raw.timerMinutes ?? raw.timer ?? raw.duration ?? raw.durationSeconds ?? raw.timerSeconds ?? fallback);
+        if (Number.isFinite(timerValue)) {
+          if (raw.durationSeconds || raw.timerSeconds) {
+            return Math.max(10, Math.round(timerValue / 60));
+          }
+          if (timerValue > 600) {
+            return Math.max(10, Math.round(timerValue / 60));
+          }
+          return Math.max(10, Math.round(timerValue));
+        }
+        return fallback;
+      }
+
       if (Array.isArray(payload.tests)) {
         const tests = payload.tests.map((item, index) => {
           const rawTest = item as Record<string, unknown>;
@@ -472,7 +602,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           return {
             title: String(rawTest.title ?? `Imported Test ${index + 1}`).trim() || `Imported Test ${index + 1}`,
             subject: String(rawTest.subject ?? form.subject ?? subjects[0] ?? "General Aptitude").trim(),
-            durationMinutes: Number(rawTest.durationMinutes ?? form.durationMinutes ?? 60),
+            durationMinutes: resolveDurationMinutes(rawTest, Number(form.durationMinutes ?? 60)),
             submissionPolicy: (rawTest.submissionPolicy as Test["submissionPolicy"]) ?? form.submissionPolicy,
             availabilityYears: Array.isArray(rawTest.availabilityYears) && rawTest.availabilityYears.length
               ? (rawTest.availabilityYears as AcademicYear[])
@@ -505,10 +635,12 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
 
     setJsonImportMessage(null);
     setJsonImportBatch(null);
+    setJsonFileName(file.name);
 
     try {
       const text = await file.text();
-      const parsed = parseJsonQuestions(JSON.parse(text));
+      const cleaned = text.replace(/^\uFEFF/, "");
+      const parsed = parseJsonQuestions(JSON.parse(cleaned));
 
       if ("tests" in parsed && parsed.tests) {
         setJsonImportBatch(parsed.tests);
@@ -520,11 +652,19 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         setManualQuestions(parsed.questions);
         const meta = "meta" in parsed ? (parsed.meta as Record<string, unknown>) : undefined;
         if (meta) {
+          const metaTimerValue = Number(meta.durationMinutes ?? meta.timerMinutes ?? meta.timer ?? meta.duration ?? meta.durationSeconds ?? meta.timerSeconds ?? form.durationMinutes);
+          let resolvedDuration = form.durationMinutes;
+          if (Number.isFinite(metaTimerValue)) {
+            const hasSeconds = Boolean(meta.durationSeconds ?? meta.timerSeconds);
+            resolvedDuration = hasSeconds || metaTimerValue > 600
+              ? Math.max(10, Math.round(metaTimerValue / 60))
+              : Math.max(10, Math.round(metaTimerValue));
+          }
           setForm((current) => ({
             ...current,
             title: String(meta.title ?? current.title),
             subject: String(meta.subject ?? current.subject),
-            durationMinutes: Number(meta.durationMinutes ?? current.durationMinutes),
+            durationMinutes: resolvedDuration,
             submissionPolicy: (meta.submissionPolicy as Test["submissionPolicy"]) ?? current.submissionPolicy,
             availabilityYears: Array.isArray(meta.availabilityYears) && meta.availabilityYears.length
               ? (meta.availabilityYears as AcademicYear[])
@@ -568,9 +708,9 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             questionSourceType: "manual",
             answerSourceType: "separate",
             assetSummary: {
-              questionFiles: [] as UploadedAsset[],
-              answerFiles: [] as UploadedAsset[],
-              folderFiles: [] as UploadedAsset[]
+              questionFiles: [],
+              answerFiles: [],
+              folderFiles: []
             },
             questions: item.questions
           })
@@ -597,6 +737,83 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
   }
 
+  async function createSupabaseExamsFromJson() {
+    setSupabaseMessage(null);
+
+    const examsPayload = jsonImportBatch?.length
+      ? jsonImportBatch.map((item) => ({
+        title: item.title,
+        subject: item.subject,
+        durationMinutes: item.durationMinutes,
+        notes: item.notes,
+        questions: item.questions
+      }))
+      : manualQuestions.length
+        ? [{
+          title: form.title.trim(),
+          subject: form.subject,
+          durationMinutes: form.durationMinutes,
+          notes: form.notes,
+          questions: manualQuestions
+        }]
+        : [];
+
+    if (!examsPayload.length) {
+      setSupabaseMessage("Upload a JSON file or add questions before creating a LIVE EXAM.");
+      return;
+    }
+
+    if (examsPayload.some((exam) => !exam.title)) {
+      setSupabaseMessage("Please provide a title for every test before importing to Supabase.");
+      return;
+    }
+
+    setSupabaseBusy(true);
+
+    try {
+      const response = await fetch("/api/admin/exam/import-json", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ exams: examsPayload })
+      });
+      const payload = (await response.json()) as { exams?: Array<{ examId: string; title: string }>; error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to import LIVE EXAMS.");
+      }
+
+      const createdCount = payload.exams?.length ?? 0;
+      setSupabaseMessage(
+        createdCount
+          ? `Imported ${createdCount} LIVE EXAM${createdCount > 1 ? "S" : ""}.`
+          : "Imported LIVE EXAM."
+      );
+      await refreshSupabaseExams();
+    } catch (error) {
+      setSupabaseMessage(error instanceof Error ? error.message : "Unable to import LIVE EXAMS.");
+    } finally {
+      setSupabaseBusy(false);
+    }
+  }
+
+  async function syncExistingTestsToSupabase() {
+    setSupabaseMessage(null);
+    setSupabaseSyncBusy(true);
+
+    try {
+      const response = await fetch("/api/admin/exam/sync-tests", { method: "POST" });
+      const payload = (await response.json()) as { total?: number; error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to sync tests.");
+      }
+      setSupabaseMessage(`Synced ${payload.total ?? 0} existing tests to Supabase.`);
+      await refreshSupabaseExams();
+    } catch (error) {
+      setSupabaseMessage(error instanceof Error ? error.message : "Unable to sync tests.");
+    } finally {
+      setSupabaseSyncBusy(false);
+    }
+  }
+
   async function createTest(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage(null);
@@ -618,9 +835,9 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             form.notes.trim() ||
             "Created in the server-backed Trinetra platform using manual questions.",
           assetSummary: {
-            questionFiles: [] as UploadedAsset[],
-            answerFiles: [] as UploadedAsset[],
-            folderFiles: [] as UploadedAsset[]
+            questionFiles: [],
+            answerFiles: [],
+            folderFiles: []
           },
           questions: manualQuestions
         })
@@ -661,13 +878,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   }
 
   function startReview(test: Test) {
-    const reviewAssets = getStoredAssets(test);
     setReviewDraft({
       testId: test.id,
       notes: test.notes,
       questions: test.questions.map(toReviewQuestionDraft)
     });
-    setSelectedReviewAssetPath(reviewAssets[0]?.storedPath ?? null);
     setMessage(null);
   }
 
@@ -854,7 +1069,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
 
     setReviewDraft((current) => current?.testId === testId ? null : current);
-    setSelectedReviewAssetPath(null);
     setTests(payload.tests);
     await refreshDashboard();
     setMessage(`Deleted ${title}.`);
@@ -880,6 +1094,41 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
 
     setCommerce(payload);
     setMessage(`Deleted series ${title}.`);
+  }
+
+  async function copyExamLink(testId: string) {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const url = `${window.location.origin}/exam/${testId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setMessage("Exam link copied to clipboard.");
+    } catch {
+      setMessage(`Copy this link: ${url}`);
+    }
+  }
+
+  async function publishResults(testId: string) {
+    const confirmed = window.confirm("Publish results and send result emails now?");
+    if (!confirmed) {
+      return;
+    }
+    setMessage(null);
+    try {
+      const response = await fetch("/api/admin/results/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ examId: testId })
+      });
+      const payload = (await response.json()) as { sentCount?: number; error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to publish results.");
+      }
+      setMessage(`Published results for ${payload.sentCount ?? 0} students.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to publish results.");
+    }
   }
 
   if (loadingAuth) {
@@ -929,6 +1178,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           <article className="summary-tile"><span className="summary-label">Managed Tests</span><strong>{tests.length}</strong><p>All tests are stored server-side using the manual question builder.</p></article>
           <article className="summary-tile"><span className="summary-label">Paid Series</span><strong>{commerce.series.length}</strong><p>Admin-set plans support 1, 2, 3, 6, and 12 month validity.</p></article>
           <article className="summary-tile"><span className="summary-label">Feedback Inbox</span><strong>{commerce.feedbackEntries.length}</strong><p>Messages from students, teachers, and testers are saved here for review.</p></article>
+          <article className="summary-tile"><span className="summary-label">LIVE EXAMS</span><strong>{supabaseExams.length}</strong><p>These exams power the live /exam/[id] links.</p></article>
         </section>
         <div className="section-grid admin-grid motion-rise motion-delay-2">
           <form className="panel panel-inset stack-form" onSubmit={createTest}>
@@ -939,7 +1189,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             <label>Submission Mode<select value={form.submissionPolicy} onChange={(event) => setForm((current) => ({ ...current, submissionPolicy: event.target.value as Test["submissionPolicy"] }))}><option value="both">Manual and automatic</option><option value="manual">Manual only</option><option value="automatic">Automatic only</option></select></label>
             <div className="feature-card compact-stack">
               <strong>Manual-only mode</strong>
-              <p>Automatic PDF/PNG parsing is disabled. Build questions using the Manual Question Builder below.</p>
+              <p>Create tests using the manual builder or JSON import. Uploaded questions appear instantly for students.</p>
             </div>
             <div className="feature-card compact-stack">
               <div className="list-item-header">
@@ -962,16 +1212,45 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             <div className="feature-card compact-stack">
               <strong>Import Questions (JSON)</strong>
               <p>Upload a JSON file to fill the builder automatically. You can also upload a JSON file with multiple tests.</p>
-              <input type="file" accept=".json,application/json" onChange={handleJsonImport} />
+              <input
+                ref={jsonInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleJsonImport}
+                style={{ display: "none" }}
+              />
+              <div className="button-row">
+                <button className="secondary-button" type="button" onClick={() => jsonInputRef.current?.click()}>
+                  Choose JSON File
+                </button>
+                {jsonFileName ? <span className="chip">{jsonFileName}</span> : null}
+              </div>
+              <label>
+                LIVE EXAM Title (optional override)
+                <input
+                  value={form.title}
+                  onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+                  placeholder="GATE Mock Test - March"
+                />
+              </label>
               <div className="button-row">
                 <button className="secondary-button" type="button" onClick={createTestsFromJsonBatch} disabled={!jsonImportBatch || jsonImportBusy}>
                   {jsonImportBusy ? "Creating..." : "Create Tests From JSON"}
                 </button>
                 {jsonImportBatch ? <span className="chip">Loaded {jsonImportBatch.length} tests</span> : null}
               </div>
-              <p className="muted">If your JSON only contains questions, the button stays disabled and the questions load into the manual builder below.</p>
+              <div className="button-row">
+                <button className="primary-button" type="button" onClick={createSupabaseExamsFromJson} disabled={supabaseBusy}>
+                  {supabaseBusy ? "Saving..." : "Create LIVE EXAM"}
+                </button>
+                <button className="ghost-button" type="button" onClick={syncExistingTestsToSupabase} disabled={supabaseSyncBusy}>
+                  {supabaseSyncBusy ? "Syncing..." : "Sync Existing Tests"}
+                </button>
+              </div>
+              <p className="muted">LIVE EXAMS use the Title, Subject, and Duration from the Create Test form above. Multi-test JSON uses each test title from the file.</p>
             </div>
             {jsonImportMessage ? <div className={`alert-banner ${resolveAlertTone(jsonImportMessage)}`}>{jsonImportMessage}</div> : null}
+            {supabaseMessage ? <div className={`alert-banner ${resolveAlertTone(supabaseMessage)}`}>{supabaseMessage}</div> : null}
             <div className="stack-form compact-form">
               <label>Question Text<textarea value={draft.prompt} onChange={(event) => setDraft((current) => ({ ...current, prompt: event.target.value }))} rows={3} /></label>
               <label>Topic<input value={draft.topic} onChange={(event) => setDraft((current) => ({ ...current, topic: event.target.value }))} /></label>
@@ -1119,16 +1398,85 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             )}
           </div>
         </article>
+        <article className="panel">
+          <div className="panel-heading compact-heading">
+            <h3>Live Exam Monitoring</h3>
+            <p>Realtime view of active live exam sessions powered by Supabase realtime.</p>
+          </div>
+          <div className="stats-grid">
+            <div className="mini-stat">
+              <strong>{liveExamSessions.length}</strong>
+              <span>Active sessions</span>
+            </div>
+          </div>
+          <div className="list-stack">
+            {liveExamSessions.length === 0 ? (
+              <div className="list-item">
+                <strong>No live exam sessions right now.</strong>
+                <p>Once students start the exam, they will appear here in realtime.</p>
+              </div>
+            ) : (
+              liveExamSessions.map((session) => (
+                <div className="feature-card" key={session.session_id}>
+                  <strong>{session.student_name}</strong>
+                  <p>{session.roll_number} | {session.exam_id}</p>
+                  <p>Started: {formatAdminDateTime(session.started_at)} | Last activity: {formatAdminDateTime(session.last_activity)}</p>
+                  <p>Violations: {session.violation_count} | Answered: {session.answered_count}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </article>
       </section>
 
       <section className="panel motion-rise motion-delay-3">
         <div className="panel-heading compact-heading"><h3>Managed Tests</h3><p>Open review mode to edit questions, topics, and notes before students attempt the test.</p></div>
         <div className="list-stack">{tests.map((test) => {
           const isReviewing = reviewDraft?.testId === test.id;
-          const reviewAssets = getStoredAssets(test);
-          const activeReviewAsset = isReviewing ? reviewAssets.find((asset) => asset.storedPath === selectedReviewAssetPath) ?? reviewAssets[0] ?? null : null;
-          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{test.parseSummary ? <div className="feature-card"><strong>Question source: {test.parseSummary.source}</strong><p>Questions: {test.parseSummary.parsedQuestionCount}</p>{test.parseSummary.warnings.length ? <p>Notes: {test.parseSummary.warnings.join(" | ")}</p> : null}</div> : null}{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="review-workspace"><div className="panel-inset review-document-panel"><div className="panel-heading compact-heading"><h3>Source Documents</h3></div>{reviewAssets.length ? <><div className="asset-selector-list">{reviewAssets.map((asset) => { const isSelected = asset.storedPath === activeReviewAsset?.storedPath; return <button className={`asset-selector ${isSelected ? "active" : ""}`} key={`${test.id}-${asset.storedPath ?? asset.name}`} type="button" onClick={() => setSelectedReviewAssetPath(asset.storedPath ?? null)}><strong>{asset.name}</strong><span>{asset.detectedRole}{asset.extractionStatus ? ` | ${asset.extractionStatus}` : ""}</span></button>; })}</div><div className="asset-viewer-shell">{renderReviewAsset(activeReviewAsset)}</div></> : <div className="feature-card"><strong>No stored source documents.</strong><p>This test can still be reviewed, but there are no uploaded source assets attached.</p></div>}</div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div></div> : null}</div>;
+          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><button className="ghost-button" type="button" onClick={() => copyExamLink(test.id)}>Copy Exam Link</button><a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${test.id}`}>Export XLSX</a><button className="secondary-button" type="button" onClick={() => void publishResults(test.id)}>Publish Results</button><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div> : null}</div>;
         })}</div>
+      </section>
+
+      <section className="panel motion-rise motion-delay-3">
+        <div className="panel-heading compact-heading">
+          <div>
+            <h3>Supabase Pilot Exams</h3>
+            <p>These exams are stored in Supabase and are used by the /exam/[id] links.</p>
+          </div>
+          <div className="list-item-actions">
+            <button className="secondary-button" type="button" onClick={syncExistingTestsToSupabase} disabled={supabaseSyncBusy}>
+              {supabaseSyncBusy ? "Syncing..." : "Sync Existing Tests"}
+            </button>
+          </div>
+        </div>
+        <div className="list-stack">
+          {supabaseExams.length === 0 ? (
+            <div className="list-item">
+              <strong>No LIVE EXAMS yet.</strong>
+              <p>Import a JSON file or sync existing tests to create live exams.</p>
+            </div>
+          ) : (
+            supabaseExams.map((exam) => (
+              <div className="list-item" key={exam.id}>
+                <div className="list-item-header">
+                  <div>
+                    <strong>{exam.title}</strong>
+                    <p>{exam.id} | {exam.total_questions} questions | {exam.duration_minutes} minutes</p>
+                  </div>
+                  <div className="list-item-actions">
+                    <button className="ghost-button" type="button" onClick={() => copyExamLink(exam.id)}>Copy Exam Link</button>
+                    <a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${exam.id}`}>Export XLSX</a>
+                    <button className="secondary-button" type="button" onClick={() => void publishResults(exam.id)}>Publish Results</button>
+                  </div>
+                </div>
+                <div className="badge-row">
+                  <span className="chip">Marks: {exam.total_marks}</span>
+                  <span className="chip">{exam.is_active ? "Active" : "Inactive"}</span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </section>
     </div>
   );
@@ -1147,21 +1495,6 @@ function fromReviewQuestionDraft(question: ReviewQuestionDraft): Question {
 function createEmptyReviewQuestion(): ReviewQuestionDraft {
   return { id: `review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, prompt: "", topic: "", type: "MCQ", marks: 2, negativeMarks: 0.67, optionsText: "", answerText: "" };
 }
-
-function getStoredAssets(test: Test) {
-  return [...test.assetSummary.questionFiles, ...test.assetSummary.answerFiles, ...test.assetSummary.folderFiles].filter((asset) => Boolean(asset.storedPath));
-}
-
-function renderReviewAsset(asset: UploadedAsset | null) {
-  if (!asset?.storedPath) {
-    return <div className="feature-card"><strong>Select a document.</strong><p>Choose an uploaded PDF or image to preview it here.</p></div>;
-  }
-
-  const viewerKind = getViewerKind(asset);
-  const src = `/api/admin/assets/view?path=${encodeURIComponent(asset.storedPath)}`;
-  return <div className="asset-viewer-card"><div className="feature-card compact-stack"><strong>{asset.name}</strong><p>Role: {asset.detectedRole}{asset.detectionMethod ? ` | ${asset.detectionMethod}` : ""}{asset.confidence ? ` | Confidence ${asset.confidence}` : ""}</p>{asset.extractedTextPreview ? <p>Preview: {asset.extractedTextPreview}</p> : null}</div><div className="asset-viewer">{viewerKind === "pdf" ? <iframe className="asset-frame" src={src} title={asset.name} /> : null}{viewerKind === "image" ? <img className="asset-image" src={src} alt={asset.name} /> : null}{viewerKind === "other" ? <div className="feature-card"><strong>Preview unavailable.</strong><a className="secondary-button" href={src} target="_blank" rel="noreferrer">Open Asset</a></div> : null}</div></div>;
-}
-
 function formatAdminDateTime(value: string) {
   return new Date(value).toLocaleString("en-IN", {
     dateStyle: "medium",
@@ -1174,15 +1507,4 @@ function resolveAlertTone(message: string) {
   return normalized.includes("invalid") || normalized.includes("unable") || normalized.includes("required") || normalized.includes("error")
     ? "alert-error"
     : "alert-success";
-}
-
-function getViewerKind(asset: UploadedAsset) {
-  const extension = asset.name.split(".").pop()?.toLowerCase();
-  if (extension === "pdf") {
-    return "pdf";
-  }
-  if (["png", "jpg", "jpeg", "gif", "webp"].includes(extension ?? "")) {
-    return "image";
-  }
-  return "other";
 }

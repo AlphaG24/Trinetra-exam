@@ -1,0 +1,48 @@
+import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_SESSION_COOKIE } from "@/lib/auth";
+import { getSessionUser, getTests } from "@/lib/db";
+import { upsertExamWithQuestions } from "@/lib/exam-supabase";
+
+async function requireAdmin(request: NextRequest) {
+  const token = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+  return getSessionUser(token, "admin");
+}
+
+export async function POST(request: NextRequest) {
+  const user = await requireAdmin(request);
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const tests = await getTests();
+    const results = [];
+
+    for (const test of tests) {
+      if (!test.questions?.length) {
+        continue;
+      }
+      const created = await upsertExamWithQuestions({
+        examId: test.id,
+        title: test.title,
+        subject: test.subject,
+        durationMinutes: test.durationMinutes,
+        notes: test.notes,
+        questions: test.questions.map((question) => ({
+          type: question.type,
+          prompt: question.prompt,
+          topic: question.topic,
+          marks: question.marks,
+          options: question.options,
+          answer: question.answer
+        }))
+      });
+      results.push(created);
+    }
+
+    return NextResponse.json({ exams: results, total: results.length });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unable to sync tests.";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

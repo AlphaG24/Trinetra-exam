@@ -8,6 +8,7 @@ import type {
   AdminLoginPayload,
   AdminTestPayload,
   AdminTestUpdatePayload,
+  AttemptAnswer,
   AttemptRecord,
   CatalogSeriesView,
   ContributorListing,
@@ -18,6 +19,10 @@ import type {
   CreateSeriesPayload,
   Database,
   Enrollment,
+  ExamFeedback,
+  ExamRegistration,
+  ExamSession,
+  ExamViolation,
   FeedbackEntry,
   LiveExamSession,
   Purchase,
@@ -126,7 +131,9 @@ function getPool() {
 
   pool = new Pool({
     connectionString,
-    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false }
+    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false },
+    min: 20,
+    max: 150
   });
   return pool;
 }
@@ -311,6 +318,10 @@ function buildInitialDatabase(): Database {
       state.enrollments = (raw.enrollments ?? []).map(normalizeLoadedEnrollment);
       state.referralLedger = raw.referralLedger ?? [];
       state.contributorListings = raw.contributorListings ?? [];
+      state.examRegistrations = raw.examRegistrations ?? [];
+      state.examSessions = raw.examSessions ?? [];
+      state.examViolations = raw.examViolations ?? [];
+      state.examFeedback = raw.examFeedback ?? [];
       state.liveExamSessions = (raw.liveExamSessions ?? []).map(normalizeLoadedLiveExamSession);
       state.feedbackEntries = (raw.feedbackEntries ?? []).map(normalizeLoadedFeedbackEntry);
     } catch {
@@ -332,6 +343,10 @@ function buildInitialDatabase(): Database {
   }
 
   state.subjects = dedupe([...SUBJECT_LIBRARY, ...state.tests.map((test) => test.subject)]).sort((a, b) => a.localeCompare(b));
+  state.examRegistrations = state.examRegistrations ?? [];
+  state.examSessions = state.examSessions ?? [];
+  state.examViolations = state.examViolations ?? [];
+  state.examFeedback = state.examFeedback ?? [];
   state.liveExamSessions = state.liveExamSessions ?? [];
   state.feedbackEntries = state.feedbackEntries ?? [];
   return state;
@@ -375,6 +390,10 @@ async function loadState(client: PoolClient, lock = false): Promise<Database> {
   state.enrollments = (state.enrollments ?? []).map(normalizeLoadedEnrollment);
   state.referralLedger = state.referralLedger ?? [];
   state.contributorListings = state.contributorListings ?? [];
+  state.examRegistrations = state.examRegistrations ?? [];
+  state.examSessions = state.examSessions ?? [];
+  state.examViolations = state.examViolations ?? [];
+  state.examFeedback = state.examFeedback ?? [];
   state.liveExamSessions = (state.liveExamSessions ?? []).map(normalizeLoadedLiveExamSession);
   state.feedbackEntries = (state.feedbackEntries ?? []).map(normalizeLoadedFeedbackEntry);
   pruneLiveExamSessions(state);
@@ -973,6 +992,214 @@ export async function submitAttempt(payload: SubmitAttemptPayload) {
   });
 }
 
+export async function registerExamCandidate(payload: {
+  testId: string;
+  fullName: string;
+  rollNumber: string;
+  email: string;
+  branch: string;
+  section: string;
+}) {
+  return withState((state) => {
+    const existing = state.examRegistrations.find((item) => item.testId === payload.testId && item.rollNumber === payload.rollNumber);
+    if (existing?.status === "completed") {
+      throw new Error("You have already completed this exam.");
+    }
+
+    const token = existing?.sessionToken ?? `exam-${randomUUID()}`;
+    const now = nowIso();
+    let registration: ExamRegistration;
+    if (existing) {
+      registration = {
+        ...existing,
+        fullName: payload.fullName,
+        email: payload.email,
+        branch: payload.branch,
+        section: payload.section,
+        sessionToken: token
+      };
+      state.examRegistrations = state.examRegistrations.map((item) => item.id === existing.id ? registration : item);
+    } else {
+      registration = {
+        id: `examreg-${randomUUID()}`,
+        testId: payload.testId,
+        fullName: payload.fullName,
+        rollNumber: payload.rollNumber,
+        email: payload.email,
+        branch: payload.branch,
+        section: payload.section,
+        status: "active",
+        sessionToken: token,
+        createdAt: now,
+        violationCount: 0
+      };
+      state.examRegistrations.unshift(registration);
+    }
+
+    if (!state.examSessions.find((item) => item.token === token)) {
+      state.examSessions.unshift({
+        token,
+        registrationId: registration.id,
+        testId: registration.testId,
+        rollNumber: registration.rollNumber,
+        answers: {},
+        createdAt: now,
+        lastSavedAt: now
+      });
+    }
+
+    return { registration, sessionToken: token };
+  });
+}
+
+export async function getExamSessionByToken(token?: string | null) {
+  if (!token) {
+    return null;
+  }
+  const database = await readDb();
+  const registration = database.examRegistrations.find((item) => item.sessionToken === token);
+  if (!registration) {
+    return null;
+  }
+  if (registration.status === "completed") {
+    return { status: "completed" as const, registration };
+  }
+  const session = database.examSessions.find((item) => item.token === token);
+  const test = database.tests.find((item) => item.id === registration.testId);
+  if (!test) {
+    throw new Error("Test not found.");
+  }
+  return {
+    status: "active" as const,
+    registration,
+    session: session ?? {
+      token,
+      registrationId: registration.id,
+      testId: registration.testId,
+      rollNumber: registration.rollNumber,
+      answers: {},
+      createdAt: registration.createdAt,
+      lastSavedAt: registration.createdAt
+    },
+    test
+  };
+}
+
+export async function autosaveExamSession(token: string, answers: Record<string, AttemptAnswer>) {
+  return withState((state) => {
+    const registration = state.examRegistrations.find((item) => item.sessionToken === token);
+    if (!registration) {
+      throw new Error("Session not found.");
+    }
+    const now = nowIso();
+    if (!registration.startedAt) {
+      registration.startedAt = now;
+    }
+    const sessionIndex = state.examSessions.findIndex((item) => item.token === token);
+    if (sessionIndex >= 0) {
+      state.examSessions[sessionIndex] = { ...state.examSessions[sessionIndex]!, answers, lastSavedAt: now };
+      return state.examSessions[sessionIndex]!;
+    }
+    const session: ExamSession = {
+      token,
+      registrationId: registration.id,
+      testId: registration.testId,
+      rollNumber: registration.rollNumber,
+      answers,
+      createdAt: now,
+      lastSavedAt: now
+    };
+    state.examSessions.unshift(session);
+    return session;
+  });
+}
+
+export async function recordExamViolation(token: string, type: ExamViolation["type"]) {
+  return withState((state) => {
+    const registration = state.examRegistrations.find((item) => item.sessionToken === token);
+    if (!registration) {
+      throw new Error("Session not found.");
+    }
+    const now = nowIso();
+    registration.violationCount = (registration.violationCount ?? 0) + 1;
+    state.examViolations.unshift({
+      id: `violation-${randomUUID()}`,
+      registrationId: registration.id,
+      testId: registration.testId,
+      rollNumber: registration.rollNumber,
+      type,
+      createdAt: now
+    });
+    return { violationCount: registration.violationCount };
+  });
+}
+
+export async function submitExamAttempt(token: string, submissionMode: "manual" | "auto", answers: Record<string, AttemptAnswer>) {
+  return withState((state) => {
+    const registration = state.examRegistrations.find((item) => item.sessionToken === token);
+    if (!registration) {
+      throw new Error("Session not found.");
+    }
+    if (registration.status === "completed") {
+      throw new Error("Exam already completed.");
+    }
+    const test = state.tests.find((item) => item.id === registration.testId);
+    if (!test) {
+      throw new Error("Test not found.");
+    }
+    const startedAt = registration.startedAt ?? nowIso();
+    const payload: SubmitAttemptPayload = {
+      testId: test.id,
+      studentName: registration.fullName,
+      rollNumber: registration.rollNumber,
+      studentEmail: registration.email,
+      branch: registration.branch,
+      section: registration.section,
+      registrationId: registration.id,
+      year: "Passout",
+      startedAt,
+      submissionMode,
+      answers
+    };
+    const attempt = evaluateAttempt(test, payload);
+    attempt.rollNumber = registration.rollNumber;
+    attempt.studentEmail = registration.email;
+    attempt.branch = registration.branch;
+    attempt.section = registration.section;
+    attempt.registrationId = registration.id;
+    state.attempts.unshift(attempt);
+
+    registration.status = "completed";
+    registration.completedAt = nowIso();
+    state.examSessions = state.examSessions.filter((item) => item.token !== token);
+    return { attempt, registration };
+  });
+}
+
+export async function submitExamFeedback(token: string, payload: { difficultyRating: number; uiRating: number; calculatorRating: number; issues?: string; suggestions?: string }) {
+  return withState((state) => {
+    const registration = state.examRegistrations.find((item) => item.sessionToken === token);
+    if (!registration) {
+      throw new Error("Session not found.");
+    }
+    const now = nowIso();
+    state.examFeedback.unshift({
+      id: `feedback-${randomUUID()}`,
+      registrationId: registration.id,
+      testId: registration.testId,
+      rollNumber: registration.rollNumber,
+      difficultyRating: payload.difficultyRating,
+      uiRating: payload.uiRating,
+      calculatorRating: payload.calculatorRating,
+      issues: payload.issues,
+      suggestions: payload.suggestions,
+      submittedAt: now
+    });
+    registration.sessionToken = undefined;
+    return { submittedAt: now };
+  });
+}
+
 export async function trackLiveExamSession(userId: string, payload: TrackLiveExamSessionPayload) {
   return withState((state) => {
     const user = state.users.find((item) => item.id === userId);
@@ -1150,7 +1377,10 @@ export async function exportAttemptsCsv() {
     return {
       attemptId: attempt.attemptId,
       studentName: attempt.studentName,
-      email: user?.email ?? "",
+      rollNumber: attempt.rollNumber ?? "",
+      email: attempt.studentEmail ?? user?.email ?? "",
+      branch: attempt.branch ?? "",
+      section: attempt.section ?? "",
       year: attempt.year,
       subject: attempt.subject,
       seriesTitle: series?.title ?? "",
@@ -1171,7 +1401,10 @@ export async function exportAttemptsCsv() {
     rows[0] ?? {
       attemptId: "",
       studentName: "",
+      rollNumber: "",
       email: "",
+      branch: "",
+      section: "",
       year: "",
       subject: "",
       seriesTitle: "",
