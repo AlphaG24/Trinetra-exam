@@ -154,9 +154,13 @@ h4 {
 }
 
 .student-grid,
-.admin-grid,
 .result-grid {
   grid-template-columns: 1fr 1fr;
+}
+
+.admin-grid {
+  grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.1fr);
+  align-items: start;
 }
 
 .student-dashboard-layout {
@@ -186,6 +190,14 @@ h4 {
 .panel,
 .exam-header {
   padding: 22px;
+  min-width: 0;
+}
+
+.admin-fixed-panel {
+  max-height: 85vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
 }
 
 .hero-card-primary {
@@ -326,6 +338,10 @@ textarea {
   color: var(--accent-strong);
   border: 1px solid rgba(10, 124, 134, 0.12);
   font-size: 0.92rem;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chip-success {
@@ -385,6 +401,12 @@ textarea {
   border-color: rgba(37, 122, 89, 0.24);
 }
 
+.alert-warning {
+  color: #7a4b00;
+  background: linear-gradient(135deg, rgba(255, 193, 7, 0.22), rgba(255, 248, 231, 0.98));
+  border-color: rgba(255, 179, 0, 0.32);
+}
+
 .exam-shell {
   display: grid;
   gap: 18px;
@@ -418,7 +440,59 @@ textarea {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
-  padding: 8px 4px;
+  padding: 12px 8px;
+}
+
+.palette-panel .panel-heading {
+  gap: 10px;
+}
+
+.palette-toggle {
+  align-self: center;
+}
+
+.palette-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 10px;
+}
+
+.chip-active {
+  background: #0f3f8a;
+  color: #fff;
+}
+
+.palette-summary {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.palette-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.palette-actions button {
+  width: 100%;
+}
+
+.palette-panel.collapsed .palette-grid,
+.palette-panel.collapsed .gate-legend,
+.palette-panel.collapsed .palette-summary,
+.palette-panel.collapsed .palette-actions,
+.palette-panel.collapsed .palette-tabs,
+.palette-panel.collapsed p {
+  display: none;
+}
+
+.palette-panel.collapsed {
+  padding: 18px;
+  width: 140px;
 }
 
 .palette-button {
@@ -1475,9 +1549,16 @@ body::before {
 }
 
 .instruction-footer {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  margin-top: 18px;
+  padding: 14px 16px 12px;
+  border-top: 1px solid rgba(28, 95, 181, 0.15);
   display: grid;
   gap: 12px;
-  margin-top: 18px;
+  justify-items: center;
+  z-index: 2;
 }
 
 .instruction-checkbox {
@@ -1485,6 +1566,7 @@ body::before {
   gap: 10px;
   align-items: flex-start;
   font-weight: 600;
+  max-width: 760px;
 }
 
 .instruction-checkbox input {
@@ -1497,15 +1579,58 @@ body::before {
 
 .instruction-actions {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  width: 100%;
+}
+
+.instruction-actions .primary-button {
+  min-width: 280px;
+}
+
+.exam-countdown-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 18, 30, 0.92);
+  display: grid;
+  place-items: center;
+  z-index: 99999;
+}
+
+.countdown-card {
+  background: #fff;
+  padding: 44px 52px;
+  border-radius: 20px;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
+  border: 1px solid rgba(28, 95, 181, 0.2);
+  min-width: min(520px, calc(100% - 40px));
+}
+
+.countdown-card h2 {
+  margin: 0 0 12px;
+  font-size: 1.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.countdown-timer {
+  font-size: 3.4rem;
+  font-family: Consolas, monospace;
+  font-weight: 800;
+  color: #0f3f8a;
+  margin-bottom: 8px;
 }
 
 .gate-layout {
   grid-template-columns: 300px minmax(0, 1fr);
   gap: 22px;
+}
+
+.gate-layout.palette-collapsed {
+  grid-template-columns: 140px minmax(0, 1fr);
 }
 
 .gate-panel {
@@ -1666,6 +1791,38 @@ body::before {
   text-align: right;
 }
 
+.numeric-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.numeric-entry input {
+  font-size: 1.1rem;
+  padding: 10px 12px;
+}
+
+.numeric-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 240px;
+}
+
+.numeric-key {
+  border: 1px solid rgba(25, 118, 210, 0.2);
+  border-radius: 8px;
+  padding: 10px 8px;
+  background: #f5f8ff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.numeric-key.danger {
+  background: #f44336;
+  color: #fff;
+}
+
 .exam-actions-bar {
   position: fixed;
   bottom: 0;
@@ -1717,7 +1874,7 @@ body::before {
 .violation-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.96);
+  background: rgba(80, 0, 0, 0.92);
   z-index: 999999;
   display: grid;
   place-items: center;
@@ -1729,6 +1886,7 @@ body::before {
   border-radius: 20px;
   text-align: center;
   width: min(520px, calc(100% - 40px));
+  border: 2px solid rgba(183, 28, 28, 0.35);
 }
 
 .violation-icon {
@@ -1750,6 +1908,12 @@ body::before {
   font-family: Consolas, monospace;
   color: #d32f2f;
   margin: 10px 0;
+}
+
+.violation-count {
+  font-weight: 700;
+  color: #d32f2f;
+  margin: 10px 0 4px;
 }
 
 .violation-footer {

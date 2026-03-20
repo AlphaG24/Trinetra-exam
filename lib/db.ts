@@ -36,6 +36,7 @@ export const submitAttempt: DbModule["submitAttempt"] = (...args) => getImpl().s
 export const trackLiveExamSession: DbModule["trackLiveExamSession"] = (...args) => getImpl().trackLiveExamSession(...args);
 export const clearLiveExamSession: DbModule["clearLiveExamSession"] = (...args) => getImpl().clearLiveExamSession(...args);
 export const createFeedback: DbModule["createFeedback"] = (...args) => getImpl().createFeedback(...args);
+export const deleteFeedbackEntries: DbModule["deleteFeedbackEntries"] = (...args) => getImpl().deleteFeedbackEntries(...args);
 export const getAccessibleTestsForUser: DbModule["getAccessibleTestsForUser"] = (...args) => getImpl().getAccessibleTestsForUser(...args);
 export const getReferralSummary: DbModule["getReferralSummary"] = (...args) => getImpl().getReferralSummary(...args);
 export const createContributorListing: DbModule["createContributorListing"] = (...args) => getImpl().createContributorListing(...args);

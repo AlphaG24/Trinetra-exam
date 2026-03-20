@@ -36,6 +36,7 @@ type JsonImportTest = {
   title: string;
   subject: string;
   durationMinutes: number;
+  scheduledStart?: string;
   submissionPolicy: Test["submissionPolicy"];
   availabilityYears: AcademicYear[];
   gateSyllabusOnly: boolean;
@@ -88,6 +89,7 @@ type CommerceOverview = {
     rating: number;
     message: string;
     createdAt: string;
+    source?: "site" | "exam";
   }>;
   liveExamSessions: Array<{
     id: string;
@@ -111,6 +113,7 @@ type SupabaseExam = {
   total_marks: number;
   is_active: boolean;
   created_at?: string;
+  scheduled_start_at?: string | null;
 };
 
 type SeriesFormState = {
@@ -186,6 +189,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [supabaseMessage, setSupabaseMessage] = useState<string | null>(null);
   const [supabaseBusy, setSupabaseBusy] = useState(false);
   const [supabaseSyncBusy, setSupabaseSyncBusy] = useState(false);
+  const [selectedManagedTests, setSelectedManagedTests] = useState<Record<string, boolean>>({});
   const [liveExamSessions, setLiveExamSessions] = useState<Array<{
     session_id: string;
     student_name: string;
@@ -214,10 +218,12 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     expiresAt: ""
   });
   const [listingNotes, setListingNotes] = useState<Record<string, string>>({});
+  const [selectedFeedback, setSelectedFeedback] = useState<Record<string, boolean>>({});
   const [form, setForm] = useState({
     title: "",
     subject: subjects[0] ?? "",
     durationMinutes: 60,
+    scheduledStart: "",
     submissionPolicy: "both" as Test["submissionPolicy"],
     questionSourceType: "manual",
     answerSourceType: "separate",
@@ -590,6 +596,8 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         return fallback;
       }
 
+      const metaPayload = (payload.test_metadata ?? payload.meta ?? payload.metadata) as Record<string, unknown> | undefined;
+
       if (Array.isArray(payload.tests)) {
         const tests = payload.tests.map((item, index) => {
           const rawTest = item as Record<string, unknown>;
@@ -603,6 +611,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             title: String(rawTest.title ?? `Imported Test ${index + 1}`).trim() || `Imported Test ${index + 1}`,
             subject: String(rawTest.subject ?? form.subject ?? subjects[0] ?? "General Aptitude").trim(),
             durationMinutes: resolveDurationMinutes(rawTest, Number(form.durationMinutes ?? 60)),
+            scheduledStart: String(rawTest.scheduledStart ?? rawTest.scheduled_start ?? rawTest.start_time ?? rawTest.startTime ?? ""),
             submissionPolicy: (rawTest.submissionPolicy as Test["submissionPolicy"]) ?? form.submissionPolicy,
             availabilityYears: Array.isArray(rawTest.availabilityYears) && rawTest.availabilityYears.length
               ? (rawTest.availabilityYears as AcademicYear[])
@@ -619,7 +628,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       if (Array.isArray(questionsRaw)) {
         return {
           questions: questionsRaw.map((item, index) => parseJsonQuestion(item as Record<string, unknown>, index)),
-          meta: payload
+          meta: metaPayload ?? payload
         };
       }
     }
@@ -662,9 +671,9 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           }
           setForm((current) => ({
             ...current,
-            title: String(meta.title ?? current.title),
-            subject: String(meta.subject ?? current.subject),
+            subject: String(meta.subject ?? meta.course ?? current.subject),
             durationMinutes: resolvedDuration,
+            scheduledStart: String(meta.scheduledStart ?? meta.scheduled_start ?? meta.start_time ?? meta.startTime ?? current.scheduledStart ?? ""),
             submissionPolicy: (meta.submissionPolicy as Test["submissionPolicy"]) ?? current.submissionPolicy,
             availabilityYears: Array.isArray(meta.availabilityYears) && meta.availabilityYears.length
               ? (meta.availabilityYears as AcademicYear[])
@@ -745,6 +754,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         title: item.title,
         subject: item.subject,
         durationMinutes: item.durationMinutes,
+        scheduledStart: item.scheduledStart,
         notes: item.notes,
         questions: item.questions
       }))
@@ -753,6 +763,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           title: form.title.trim(),
           subject: form.subject,
           durationMinutes: form.durationMinutes,
+          scheduledStart: form.scheduledStart,
           notes: form.notes,
           questions: manualQuestions
         }]
@@ -764,7 +775,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
 
     if (examsPayload.some((exam) => !exam.title)) {
-      setSupabaseMessage("Please provide a title for every test before importing to Supabase.");
+      setSupabaseMessage("Please provide a title for every test before importing to LIVE EXAM.");
       return;
     }
 
@@ -805,12 +816,81 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       if (!response.ok) {
         throw new Error(payload.error ?? "Unable to sync tests.");
       }
-      setSupabaseMessage(`Synced ${payload.total ?? 0} existing tests to Supabase.`);
+      setSupabaseMessage(`Synced ${payload.total ?? 0} existing tests to LIVE EXAM.`);
       await refreshSupabaseExams();
     } catch (error) {
-      setSupabaseMessage(error instanceof Error ? error.message : "Unable to sync tests.");
+      setSupabaseMessage(error instanceof Error ? error.message : "Unable to sync LIVE EXAMS.");
     } finally {
       setSupabaseSyncBusy(false);
+    }
+  }
+
+  async function syncSelectedManagedTests() {
+    const selectedIds = Object.keys(selectedManagedTests).filter((id) => selectedManagedTests[id]);
+    if (!selectedIds.length) {
+      setSupabaseMessage("Select at least one managed test to sync to LIVE EXAM.");
+      return;
+    }
+    setSupabaseMessage(null);
+    setSupabaseSyncBusy(true);
+    try {
+      const response = await fetch("/api/admin/exam/sync-tests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ testIds: selectedIds })
+      });
+      const payload = (await response.json()) as { total?: number; error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to sync selected tests.");
+      }
+      setSupabaseMessage(`Synced ${payload.total ?? 0} selected tests to LIVE EXAM.`);
+      setSelectedManagedTests({});
+      await refreshSupabaseExams();
+    } catch (error) {
+      setSupabaseMessage(error instanceof Error ? error.message : "Unable to sync selected LIVE EXAMS.");
+    } finally {
+      setSupabaseSyncBusy(false);
+    }
+  }
+
+  function toggleManagedTestSelection(id: string) {
+    setSelectedManagedTests((current) => ({ ...current, [id]: !current[id] }));
+  }
+
+  function toggleAllManagedTests(selectAll: boolean) {
+    if (!selectAll) {
+      setSelectedManagedTests({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const test of tests) {
+      next[test.id] = true;
+    }
+    setSelectedManagedTests(next);
+  }
+
+  async function deleteLiveExam(examId: string) {
+    if (!examId) {
+      return;
+    }
+    const confirmed = window.confirm("Are you sure you want to delete this test? This action cannot be undone.");
+    if (!confirmed) {
+      return;
+    }
+    try {
+      const response = await fetch("/api/admin/exam/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ examIds: [examId] })
+      });
+      const payload = (await response.json()) as { error?: string; deleted?: number };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to delete live exams.");
+      }
+      await refreshSupabaseExams();
+      setSupabaseMessage("Test deleted successfully.");
+    } catch (error) {
+      setSupabaseMessage(error instanceof Error ? error.message : "Unable to delete live exams.");
     }
   }
 
@@ -855,6 +935,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         title: "",
         subject: subjects[0] ?? "",
         durationMinutes: 60,
+        scheduledStart: "",
         submissionPolicy: "both" as Test["submissionPolicy"],
         questionSourceType: "manual",
         answerSourceType: "separate",
@@ -1131,6 +1212,50 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
   }
 
+  function toggleFeedbackSelection(id: string) {
+    setSelectedFeedback((current) => ({ ...current, [id]: !current[id] }));
+  }
+
+  function toggleAllFeedback(selectAll: boolean) {
+    if (!selectAll) {
+      setSelectedFeedback({});
+      return;
+    }
+    const next: Record<string, boolean> = {};
+    for (const entry of commerce.feedbackEntries) {
+      next[entry.id] = true;
+    }
+    setSelectedFeedback(next);
+  }
+
+  async function deleteFeedbackEntries(ids: string[]) {
+    if (!ids.length) {
+      return;
+    }
+    const confirmed = window.confirm("Delete selected feedback messages? This cannot be undone.");
+    if (!confirmed) {
+      return;
+    }
+    try {
+      const items = commerce.feedbackEntries
+        .filter((entry) => ids.includes(entry.id))
+        .map((entry) => ({ id: entry.id, source: entry.source ?? "site" }));
+      const response = await fetch("/api/admin/feedback/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items })
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to delete feedback.");
+      }
+      setSelectedFeedback({});
+      await refreshDashboard();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to delete feedback.");
+    }
+  }
+
   if (loadingAuth) {
     return <section className="panel motion-rise motion-delay-2"><p>Checking admin session...</p></section>;
   }
@@ -1181,11 +1306,12 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           <article className="summary-tile"><span className="summary-label">LIVE EXAMS</span><strong>{supabaseExams.length}</strong><p>These exams power the live /exam/[id] links.</p></article>
         </section>
         <div className="section-grid admin-grid motion-rise motion-delay-2">
-          <form className="panel panel-inset stack-form" onSubmit={createTest}>
+          <form className="panel panel-inset stack-form admin-fixed-panel" onSubmit={createTest}>
             <h3>Create Test</h3>
             <label>Test Title<input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} placeholder="Compiler Design Mock 04" required /></label>
             <label>Subject<select value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))}>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
             <label>Duration (minutes)<input type="number" min={15} value={form.durationMinutes} onChange={(event) => setForm((current) => ({ ...current, durationMinutes: Number(event.target.value) }))} required /></label>
+            <label>Scheduled Start (optional)<input type="datetime-local" value={form.scheduledStart} onChange={(event) => setForm((current) => ({ ...current, scheduledStart: event.target.value }))} /></label>
             <label>Submission Mode<select value={form.submissionPolicy} onChange={(event) => setForm((current) => ({ ...current, submissionPolicy: event.target.value as Test["submissionPolicy"] }))}><option value="both">Manual and automatic</option><option value="manual">Manual only</option><option value="automatic">Automatic only</option></select></label>
             <div className="feature-card compact-stack">
               <strong>Manual-only mode</strong>
@@ -1310,7 +1436,24 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         <article className="panel">
           <div className="panel-heading compact-heading">
             <h3>Feedback Inbox</h3>
-            <p>Landing-page feedback from students, teachers, and testers appears here automatically.</p>
+            <p>Landing-page and live exam feedback appear here automatically.</p>
+          </div>
+          <div className="list-item-actions">
+            <label className="toggle-card">
+              <input
+                type="checkbox"
+                checked={commerce.feedbackEntries.length > 0 && commerce.feedbackEntries.every((entry) => selectedFeedback[entry.id])}
+                onChange={(event) => toggleAllFeedback(event.target.checked)}
+              />
+              <span>Select All</span>
+            </label>
+            <button
+              className="danger-button"
+              type="button"
+              onClick={() => deleteFeedbackEntries(Object.keys(selectedFeedback).filter((id) => selectedFeedback[id]))}
+            >
+              Delete Selected
+            </button>
           </div>
           <div className="list-stack">
             {commerce.feedbackEntries.length === 0 ? (
@@ -1324,9 +1467,16 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
                   <div className="list-item-header">
                     <div>
                       <strong>{entry.name}</strong>
-                      <p>{entry.email} | {entry.role} | {entry.rating}/5</p>
+                      <p>{entry.email} | {entry.role} | {entry.rating}/5 {entry.source === "exam" ? "| LIVE EXAM" : ""}</p>
                     </div>
-                    <span className="chip">{formatAdminDateTime(entry.createdAt)}</span>
+                    <div className="list-item-actions">
+                      <label className="toggle-card">
+                        <input type="checkbox" checked={Boolean(selectedFeedback[entry.id])} onChange={() => toggleFeedbackSelection(entry.id)} />
+                        <span>Select</span>
+                      </label>
+                      <button className="danger-button" type="button" onClick={() => deleteFeedbackEntries([entry.id])}>Delete</button>
+                      <span className="chip">{formatAdminDateTime(entry.createdAt)}</span>
+                    </div>
                   </div>
                   <p>{entry.message}</p>
                 </div>
@@ -1400,8 +1550,8 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         </article>
         <article className="panel">
           <div className="panel-heading compact-heading">
-            <h3>Live Exam Monitoring</h3>
-            <p>Realtime view of active live exam sessions powered by Supabase realtime.</p>
+            <h3>LIVE EXAM Monitoring</h3>
+            <p>Realtime view of active live exam sessions.</p>
           </div>
           <div className="stats-grid">
             <div className="mini-stat">
@@ -1430,18 +1580,36 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       </section>
 
       <section className="panel motion-rise motion-delay-3">
-        <div className="panel-heading compact-heading"><h3>Managed Tests</h3><p>Open review mode to edit questions, topics, and notes before students attempt the test.</p></div>
+        <div className="panel-heading compact-heading">
+          <div>
+            <h3>Managed Tests</h3>
+            <p>Open review mode to edit questions, topics, and notes before students attempt the test.</p>
+          </div>
+          <div className="list-item-actions">
+            <label className="toggle-card">
+              <input
+                type="checkbox"
+                checked={tests.length > 0 && tests.every((test) => selectedManagedTests[test.id])}
+                onChange={(event) => toggleAllManagedTests(event.target.checked)}
+              />
+              <span>Select All</span>
+            </label>
+            <button className="secondary-button" type="button" onClick={syncSelectedManagedTests} disabled={supabaseSyncBusy}>
+              {supabaseSyncBusy ? "Syncing..." : "Sync Selected to LIVE EXAM"}
+            </button>
+          </div>
+        </div>
         <div className="list-stack">{tests.map((test) => {
           const isReviewing = reviewDraft?.testId === test.id;
-          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><button className="ghost-button" type="button" onClick={() => copyExamLink(test.id)}>Copy Exam Link</button><a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${test.id}`}>Export XLSX</a><button className="secondary-button" type="button" onClick={() => void publishResults(test.id)}>Publish Results</button><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div> : null}</div>;
+          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><label className="toggle-card"><input type="checkbox" checked={Boolean(selectedManagedTests[test.id])} onChange={() => toggleManagedTestSelection(test.id)} /><span>Select</span></label><a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${test.id}`}>Export XLSX</a><button className="secondary-button" type="button" onClick={() => void publishResults(test.id)}>Publish Results</button><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div> : null}</div>;
         })}</div>
       </section>
 
       <section className="panel motion-rise motion-delay-3">
         <div className="panel-heading compact-heading">
           <div>
-            <h3>Supabase Pilot Exams</h3>
-            <p>These exams are stored in Supabase and are used by the /exam/[id] links.</p>
+            <h3>LIVE EXAM</h3>
+            <p>These exams power the /exam/[id] links shared with students.</p>
           </div>
           <div className="list-item-actions">
             <button className="secondary-button" type="button" onClick={syncExistingTestsToSupabase} disabled={supabaseSyncBusy}>
@@ -1457,16 +1625,22 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             </div>
           ) : (
             supabaseExams.map((exam) => (
-              <div className="list-item" key={exam.id}>
-                <div className="list-item-header">
-                  <div>
-                    <strong>{exam.title}</strong>
-                    <p>{exam.id} | {exam.total_questions} questions | {exam.duration_minutes} minutes</p>
-                  </div>
+                <div className="list-item" key={exam.id}>
+                  <div className="list-item-header">
+                    <div>
+                      <strong>{exam.title}</strong>
+                      <p>{exam.id} | {exam.total_questions} questions | {exam.duration_minutes} minutes</p>
+                      {exam.scheduled_start_at ? <p>Scheduled: {formatAdminDateTime(exam.scheduled_start_at)}</p> : null}
+                    </div>
                   <div className="list-item-actions">
-                    <button className="ghost-button" type="button" onClick={() => copyExamLink(exam.id)}>Copy Exam Link</button>
+                    {exam.is_active ? (
+                      <button className="ghost-button" type="button" onClick={() => copyExamLink(exam.id)}>Copy Exam Link</button>
+                    ) : (
+                      <button className="ghost-button" type="button" disabled title="Activate this LIVE EXAM to get the shareable link.">Copy Exam Link</button>
+                    )}
                     <a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${exam.id}`}>Export XLSX</a>
                     <button className="secondary-button" type="button" onClick={() => void publishResults(exam.id)}>Publish Results</button>
+                    <button className="danger-button" type="button" onClick={() => deleteLiveExam(exam.id)}>Remove</button>
                   </div>
                 </div>
                 <div className="badge-row">

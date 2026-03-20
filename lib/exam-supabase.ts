@@ -16,6 +16,7 @@ export type ExamConfig = {
   fullscreen_required: boolean;
   calculator_enabled: boolean;
   is_active: boolean;
+  scheduled_start_at?: string | null;
 };
 
 export type ExamQuestionRow = {
@@ -369,6 +370,7 @@ export type ImportExamPayload = {
   title: string;
   subject: string;
   durationMinutes: number;
+  scheduledStart?: string;
   notes?: string;
   questions: ImportQuestion[];
   maxViolations?: number;
@@ -393,25 +395,45 @@ export async function upsertExamWithQuestions(payload: ImportExamPayload): Promi
   const totalMarks = payload.questions.reduce((sum, question) => sum + (Number.isFinite(question.marks) ? Number(question.marks) : 0), 0);
   const description = payload.notes?.trim() || "Imported from JSON.";
 
-  const { error: examError } = await supabaseAdmin.from("exams").upsert(
-    {
-      id: examId,
-      title: payload.title.trim(),
-      description,
-      total_questions: totalQuestions,
-      duration_minutes: Math.max(10, Math.round(payload.durationMinutes)),
-      total_marks: totalMarks,
-      marks_per_correct: 4,
-      marks_per_wrong: -1,
-      marks_per_unattempted: 0,
-      enable_shuffling: payload.enableShuffling ?? true,
-      max_violations: payload.maxViolations ?? 1,
-      fullscreen_required: payload.fullscreenRequired ?? true,
-      calculator_enabled: payload.calculatorEnabled ?? true,
-      is_active: true
-    },
-    { onConflict: "id" }
-  );
+  const scheduledStart = payload.scheduledStart ? new Date(payload.scheduledStart).toISOString() : null;
+  const examRow = {
+    id: examId,
+    title: payload.title.trim(),
+    description,
+    total_questions: totalQuestions,
+    duration_minutes: Math.max(10, Math.round(payload.durationMinutes)),
+    total_marks: totalMarks,
+    marks_per_correct: 4,
+    marks_per_wrong: -1,
+    marks_per_unattempted: 0,
+    enable_shuffling: payload.enableShuffling ?? true,
+    max_violations: payload.maxViolations ?? 1,
+    fullscreen_required: payload.fullscreenRequired ?? true,
+    calculator_enabled: payload.calculatorEnabled ?? true,
+    is_active: true,
+    scheduled_start_at: scheduledStart
+  };
+
+  const insertResult = await supabaseAdmin.from("exams").insert(examRow);
+  let examError = insertResult.error ?? null;
+
+  if (examError && examError.message.includes("scheduled_start_at")) {
+    const { scheduled_start_at, ...fallbackRow } = examRow;
+    const retry = await supabaseAdmin.from("exams").insert(fallbackRow);
+    examError = retry.error ?? null;
+  }
+
+  if (examError && examError.code === "23505") {
+    const { id, ...updateRow } = examRow;
+    const updateResult = await supabaseAdmin.from("exams").update(updateRow).eq("id", examId);
+    examError = updateResult.error ?? null;
+
+    if (examError && examError.message.includes("scheduled_start_at")) {
+      const { scheduled_start_at, ...fallbackUpdate } = updateRow;
+      const retry = await supabaseAdmin.from("exams").update(fallbackUpdate).eq("id", examId);
+      examError = retry.error ?? null;
+    }
+  }
 
   if (examError) {
     throw new Error(examError.message);

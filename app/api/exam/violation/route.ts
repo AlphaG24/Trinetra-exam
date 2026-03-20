@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   }
 
   const payload = (await request.json()) as {
-    type?: "blur" | "visibility" | "fullscreen" | "copy" | "paste" | "contextmenu" | "other";
+    type?: "blur" | "visibility" | "fullscreen" | "copy" | "paste" | "contextmenu" | "devtools" | "printscreen" | "other";
     questionNumber?: number;
     metadata?: Record<string, unknown>;
   };
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
   }
 }
 
-function mapViolationType(type: "blur" | "visibility" | "fullscreen" | "copy" | "paste" | "contextmenu" | "other") {
+function mapViolationType(type: "blur" | "visibility" | "fullscreen" | "copy" | "paste" | "contextmenu" | "devtools" | "printscreen" | "other") {
   switch (type) {
     case "visibility":
       return "tab_switch";
@@ -64,6 +64,10 @@ function mapViolationType(type: "blur" | "visibility" | "fullscreen" | "copy" | 
       return "paste_attempt";
     case "contextmenu":
       return "screenshot_attempt";
+    case "printscreen":
+      return "screenshot_attempt";
+    case "devtools":
+      return "browser_blur";
     default:
       return "browser_blur";
   }

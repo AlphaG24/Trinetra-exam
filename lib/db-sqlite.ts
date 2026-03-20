@@ -1770,6 +1770,15 @@ export async function createFeedback(payload: Omit<FeedbackEntry, "id" | "create
   return feedback;
 }
 
+export async function deleteFeedbackEntries(ids: string[]) {
+  if (!ids.length) {
+    return;
+  }
+  const db = getDatabase();
+  const placeholders = ids.map(() => "?").join(", ");
+  db.prepare(`DELETE FROM feedback_entries WHERE id IN (${placeholders})`).run(...ids);
+}
+
 export async function getAccessibleTestsForUser(userId: string, filters: TestFilters = {}) {
   const database = await readDb();
   const user = database.users.find((item) => item.id === userId);

@@ -7,19 +7,20 @@ Trinetra Exam Engine is a Next.js full-stack application with:
 - admin session cookie login
 - subject-based test discovery and search
 - `MCQ`, `MSQ`, and `NAT` exam modes
-- timer, question palette, mark for review, save and next, clear response, manual submit, and auto submit
-- scientific calculator
-- GATE-style marking with negative marks where configured
-- topic-wise AI-style result analysis
-- manual question and answer entry by the admin (manual-only mode)
-- admin review and correction workflow before students attempt them
+- GATE-style timer, full-screen exam mode, and secure violation tracking
+- enhanced question palette with counters, section tabs, and quick actions
+- scientific calculator with gate-style layout
+- server-side scoring with negative marking for MCQ
+- mandatory registration and feedback flow
+- manual question builder plus JSON import for LIVE EXAMS
+- LIVE EXAM sync, bulk delete, and exam scheduling
 
 ## Stack
 
 - `Next.js 15.5.12`
 - `React 19`
 - `TypeScript`
-- PostgreSQL via `DATABASE_URL` for deployment, with SQLite fallback for local development
+- Supabase PostgreSQL (LIVE EXAM storage) + local SQLite fallback for dev
 - cookie-based sessions
 - Render deployment via `render.yaml`
 
@@ -30,6 +31,7 @@ Trinetra Exam Engine is a Next.js full-stack application with:
 - `lib/`: shared types, seed data, scoring logic, persistence helpers, upload storage helpers, and ingestion helpers
 - `data/trinetra.sqlite`: local fallback datastore when `DATABASE_URL` is not set
 - `data/uploads/`: stored admin-uploaded files
+- `supabase/`: schema SQL and live exam data migrations
 - `.env.example`: sample environment configuration
 - `render.yaml`: Render blueprint for web service + PostgreSQL
 
@@ -47,11 +49,17 @@ npm install
 copy .env.example .env.local
 ```
 
-For Render or any hosted deployment, set `DATABASE_URL`, `TRINETRA_ADMIN_EMAIL`, `TRINETRA_ADMIN_PASSWORD`, and `TRINETRA_ADMIN_NAME`.
+For Render or any hosted deployment, set `TRINETRA_ADMIN_EMAIL`, `TRINETRA_ADMIN_PASSWORD`, and `TRINETRA_ADMIN_NAME`, plus Supabase keys.
 
-> **Razorpay payments:** To activate Razorpay checkout during student purchases, also set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in `.env.local`.
->
-> **Google sign-in:** Set both `GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+Required Supabase env vars:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_KEY`
+
+Optional:
+- `GOOGLE_CLIENT_ID`
+- `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
+- `RESEND_API_KEY` (email support)
 
 3. Start the development server
 
@@ -73,14 +81,6 @@ The first admin account is created from:
 - `TRINETRA_ADMIN_PASSWORD`
 - `TRINETRA_ADMIN_NAME`
 
-## Verified
-
-```bash
-npm run build
-```
-
-`npm install` finishes with `0 vulnerabilities`.
-
 ## What Is Server-Backed Already
 
 ### Admin
@@ -89,7 +89,9 @@ npm run build
 - an admin session cookie is issued on successful login
 - uploaded files are stored on disk through `/api/admin/assets`
 - test creation is handled by `/api/admin/tests`
-- tests are created using the manual question builder (automatic parsing is disabled)
+- tests are created using the manual question builder or JSON import
+- LIVE EXAM sync creates exams in Supabase
+- LIVE EXAM delete removes dependent sessions, responses, and results
 
 ### Student
 
@@ -97,7 +99,17 @@ npm run build
 - attempts are submitted to `/api/attempts`
 - attempt history is loaded from `/api/attempts`
 - results are scored on the server and saved to the datastore
-- Google sign-in is supported through `/api/auth/google`
+- Google sign-in is supported through `/api/auth/google` (optional)
+- LIVE EXAMs are delivered via `/exam/[id]`
+
+## LIVE EXAM Features
+
+- JSON import creates LIVE EXAMs directly in Supabase
+- Managed tests can be selected and synced to LIVE EXAM
+- Scheduled start time supported (`scheduled_start_at`)
+- Exam security: fullscreen enforcement, tab/app switch detection, violation logging
+- Auto-submit after multiple violations (default: 2)
+- Auto-save every 30 seconds with offline/local cache
 
 ## Manual-Only Mode
 
@@ -115,14 +127,15 @@ Recommended settings:
 - Start command: `npm start`
 - Environment: Node.js
 - Required env vars:
-  - `DATABASE_URL`
   - `TRINETRA_ADMIN_EMAIL`
   - `TRINETRA_ADMIN_PASSWORD`
   - `TRINETRA_ADMIN_NAME`
-  - `GOOGLE_CLIENT_ID`
-  - `NEXT_PUBLIC_GOOGLE_CLIENT_ID`
+  - `NEXT_PUBLIC_SUPABASE_URL`
+  - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+  - `SUPABASE_SERVICE_KEY`
+  - `RESEND_API_KEY` (optional)
 
-If `DATABASE_URL` is present, the app uses PostgreSQL automatically. Without it, the app falls back to local SQLite for development.
+If Supabase env vars are present, LIVE EXAM uses Supabase PostgreSQL. Without them, the app falls back to local SQLite for development.
 
 Additional deployment hardening already included:
 
@@ -130,3 +143,12 @@ Additional deployment hardening already included:
 - `/api/health` is available for Render health checks
 - upload validation limits file type, file size, and batch size
 - security headers are configured in `next.config.mjs`
+
+## Supabase Schema Update
+
+If you enabled scheduling, ensure the column exists:
+
+```sql
+ALTER TABLE public.exams
+ADD COLUMN IF NOT EXISTS scheduled_start_at TIMESTAMPTZ NULL;
+```

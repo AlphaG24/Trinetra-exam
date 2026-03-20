@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Session not found." }, { status: 404 });
     }
 
-    const { error } = await supabaseAdmin.from("feedback").insert({
+    const { error } = await supabaseAdmin.from("feedback").upsert({
       session_id: session.id,
       student_id: session.student_id,
       difficulty_rating: payload.difficultyRating,
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
       positive_feedback: payload.positiveFeedback ?? null,
       would_recommend: payload.wouldRecommend ?? null,
       submitted_at: new Date().toISOString()
-    });
+    }, { onConflict: "session_id" });
     if (error) {
       throw new Error(error.message);
     }

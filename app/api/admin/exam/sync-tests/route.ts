@@ -15,10 +15,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const payload = (await request.json().catch(() => null)) as { testIds?: string[] } | null;
+    const requestedIds = payload?.testIds?.filter(Boolean) ?? null;
     const tests = await getTests();
+    const filteredTests = requestedIds?.length
+      ? tests.filter((test) => requestedIds.includes(test.id))
+      : tests;
     const results = [];
 
-    for (const test of tests) {
+    for (const test of filteredTests) {
       if (!test.questions?.length) {
         continue;
       }

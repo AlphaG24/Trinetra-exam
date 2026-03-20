@@ -15,6 +15,7 @@ type ExamConfig = {
   max_violations: number;
   fullscreen_required: boolean;
   calculator_enabled: boolean;
+  scheduled_start_at?: string | null;
 };
 
 type ExamSession = {
@@ -69,7 +70,7 @@ type SubmissionDetails = {
   examTitle: string;
 };
 
-type ViolationType = "visibility" | "blur" | "fullscreen" | "copy" | "paste" | "contextmenu" | "other";
+type ViolationType = "visibility" | "blur" | "fullscreen" | "copy" | "paste" | "contextmenu" | "devtools" | "printscreen" | "other";
 
 type ViolationLogResponse = {
   violationCount: number;
@@ -77,11 +78,14 @@ type ViolationLogResponse = {
   maxViolations: number;
 };
 
-type Stage = "loading" | "register" | "instructions" | "exam" | "submitted" | "feedback" | "done" | "completed";
+type Stage = "loading" | "register" | "instructions" | "countdown" | "exam" | "submitted" | "feedback" | "done" | "completed";
 
 type WarningState = {
   active: boolean;
   seconds: number;
+  title: string;
+  message: string;
+  count: number;
 };
 
 type FeedbackState = {
@@ -98,10 +102,11 @@ type ViolationCallbacks = {
   getQuestionNumber: () => number;
   onAutoSave: () => Promise<void>;
   onAutoSubmit: (reason: string) => Promise<void>;
-  onWarning: (seconds: number) => void;
+  onWarning: (payload: { title: string; message: string; count: number }) => void;
   onWarningTick: (seconds: number) => void;
   onWarningClear: () => void;
   onToast: (message: string) => void;
+  allowKeyboardInput?: (event: KeyboardEvent) => boolean;
 };
 
 class ViolationManager {
@@ -111,6 +116,7 @@ class ViolationManager {
   private autoSaveInterval: number | null = null;
   private isInWarningMode = false;
   private isSubmitted = false;
+  private devtoolsInterval: number | null = null;
   private readonly callbacks: ViolationCallbacks;
 
   constructor(callbacks: ViolationCallbacks) {
@@ -120,12 +126,13 @@ class ViolationManager {
   start() {
     this.bindEvents();
     this.startAutoSave();
+    this.startDevtoolsWatch();
   }
 
   stop() {
     this.unbindEvents();
-    this.clearWarningInterval();
     this.clearAutoSave();
+    this.clearDevtoolsWatch();
   }
 
   setLimits(count: number, maxViolations: number) {
@@ -139,13 +146,7 @@ class ViolationManager {
     }
     const nextCount = this.violationCount + 1;
     this.violationCount = nextCount;
-
-    if (nextCount > this.maxViolations) {
-      await this.autoSubmitExam("auto_violation");
-      return;
-    }
-
-    this.showResumeCountdown();
+    const warningPayload = getViolationWarning(type, nextCount);
 
     try {
       const response = await fetch("/api/exam/violation", {
@@ -159,24 +160,27 @@ class ViolationManager {
       }
       this.violationCount = payload.violationCount;
       this.maxViolations = payload.maxViolations;
-
-      if (payload.shouldSubmit) {
-        await this.autoSubmitExam("auto_violation");
-      }
     } catch (error) {
       console.error("violation handler error", error);
-      await this.autoSubmitExam("auto_violation");
     }
+
+    if (nextCount > this.maxViolations) {
+      await this.autoSubmitExam("auto_violation");
+      return;
+    }
+
+    this.isInWarningMode = true;
+    this.clearAutoSave();
+    this.showResumeCountdown(warningPayload);
   }
 
-  private showResumeCountdown() {
+  private showResumeCountdown(payload: { title: string; message: string; count: number }) {
     if (this.isSubmitted) {
       return;
     }
-    this.isInWarningMode = true;
-    this.callbacks.onWarning(5);
-    this.clearAutoSave();
+    this.callbacks.onWarning(payload);
     let timeLeft = 5;
+    this.callbacks.onWarningTick(timeLeft);
     this.warningInterval = window.setInterval(() => {
       timeLeft -= 1;
       this.callbacks.onWarningTick(timeLeft);
@@ -212,6 +216,7 @@ class ViolationManager {
     this.isSubmitted = true;
     this.clearWarningInterval();
     this.clearAutoSave();
+    this.callbacks.onWarningClear();
     await this.callbacks.onAutoSubmit(reason);
   }
 
@@ -219,24 +224,24 @@ class ViolationManager {
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     window.addEventListener("blur", this.onBlur);
     document.addEventListener("fullscreenchange", this.onFullscreenChange);
-    document.addEventListener("keydown", this.onKeyDown);
-    document.addEventListener("contextmenu", this.onContextMenu);
-    document.addEventListener("copy", this.onCopy);
-    document.addEventListener("cut", this.onCopy);
-    document.addEventListener("paste", this.onPaste);
-    document.addEventListener("dragstart", this.onDragStart);
+    document.addEventListener("keydown", this.onKeyDown, true);
+    document.addEventListener("contextmenu", this.onContextMenu, true);
+    document.addEventListener("copy", this.onCopy, true);
+    document.addEventListener("cut", this.onCopy, true);
+    document.addEventListener("paste", this.onPaste, true);
+    document.addEventListener("dragstart", this.onDragStart, true);
   }
 
   private unbindEvents() {
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("blur", this.onBlur);
     document.removeEventListener("fullscreenchange", this.onFullscreenChange);
-    document.removeEventListener("keydown", this.onKeyDown);
-    document.removeEventListener("contextmenu", this.onContextMenu);
-    document.removeEventListener("copy", this.onCopy);
-    document.removeEventListener("cut", this.onCopy);
-    document.removeEventListener("paste", this.onPaste);
-    document.removeEventListener("dragstart", this.onDragStart);
+    document.removeEventListener("keydown", this.onKeyDown, true);
+    document.removeEventListener("contextmenu", this.onContextMenu, true);
+    document.removeEventListener("copy", this.onCopy, true);
+    document.removeEventListener("cut", this.onCopy, true);
+    document.removeEventListener("paste", this.onPaste, true);
+    document.removeEventListener("dragstart", this.onDragStart, true);
   }
 
   private onVisibilityChange = () => {
@@ -256,16 +261,27 @@ class ViolationManager {
   };
 
   private onKeyDown = (event: KeyboardEvent) => {
-    const blockedKeys = ["F12", "Escape", "F11"];
-    const blockedCombos =
-      (event.ctrlKey && ["C", "V", "A", "P", "S", "U", "T", "R"].includes(event.key.toUpperCase())) ||
-      (event.ctrlKey && event.shiftKey && ["I", "J", "C"].includes(event.key.toUpperCase()));
-    if (blockedKeys.includes(event.key) || blockedCombos) {
-      event.preventDefault();
-      void this.handleViolation("other");
+    if (this.callbacks.allowKeyboardInput?.(event)) {
+      return;
+    }
+    event.preventDefault();
+    const key = event.key.toLowerCase();
+    if (event.key === "F11" || event.key === "Escape") {
+      void this.handleViolation("fullscreen");
+      return;
+    }
+    if (event.key === "F12" || (event.ctrlKey && event.shiftKey && ["i", "j", "c"].includes(key))) {
+      void this.handleViolation("devtools");
+      return;
+    }
+    if (key === "printscreen") {
+      void this.handleViolation("printscreen");
+      return;
+    }
+    if (event.ctrlKey && ["c", "v", "a", "p", "s", "u", "t", "r"].includes(key)) {
+      void this.handleViolation(key === "v" ? "paste" : "copy");
     }
     if (event.altKey && event.key === "Tab") {
-      event.preventDefault();
       void this.handleViolation("other");
     }
   };
@@ -295,7 +311,7 @@ class ViolationManager {
     }
     this.autoSaveInterval = window.setInterval(() => {
       void this.callbacks.onAutoSave();
-    }, 30000);
+    }, 60000);
   }
 
   private clearAutoSave() {
@@ -309,6 +325,29 @@ class ViolationManager {
     if (this.warningInterval) {
       window.clearInterval(this.warningInterval);
       this.warningInterval = null;
+    }
+  }
+
+  private startDevtoolsWatch() {
+    if (this.devtoolsInterval) {
+      return;
+    }
+    this.devtoolsInterval = window.setInterval(() => {
+      if (this.isSubmitted || this.isInWarningMode) {
+        return;
+      }
+      const widthGap = Math.abs(window.outerWidth - window.innerWidth);
+      const heightGap = Math.abs(window.outerHeight - window.innerHeight);
+      if (widthGap > 160 || heightGap > 160) {
+        void this.handleViolation("devtools");
+      }
+    }, 1500);
+  }
+
+  private clearDevtoolsWatch() {
+    if (this.devtoolsInterval) {
+      window.clearInterval(this.devtoolsInterval);
+      this.devtoolsInterval = null;
     }
   }
 
@@ -343,6 +382,43 @@ class ViolationManager {
       // Ignore logging failures.
     }
   }
+
+}
+
+function getViolationWarning(type: ViolationType, count: number) {
+  if (type === "fullscreen") {
+    return {
+      title: "⚠️ WARNING: Violation Detected!",
+      message: "⚠️ Warning: You exited full screen. Return to full screen within 5 seconds or your exam will be auto-submitted.",
+      count
+    };
+  }
+  if (type === "visibility" || type === "blur") {
+    return {
+      title: "⚠️ WARNING: Violation Detected!",
+      message: `⚠️ Tab switch detected! Return to the exam within 5 seconds or your exam will be auto-submitted.`,
+      count
+    };
+  }
+  if (type === "devtools") {
+    return {
+      title: "⚠️ WARNING: Violation Detected!",
+      message: "⚠️ Developer tools are not allowed. Return to full screen within 5 seconds or your exam will be auto-submitted.",
+      count
+    };
+  }
+  if (type === "printscreen") {
+    return {
+      title: "⚠️ WARNING: Violation Detected!",
+      message: "⚠️ Screenshot attempt detected. Return to full screen within 5 seconds or your exam will be auto-submitted.",
+      count
+    };
+  }
+  return {
+    title: "⚠️ WARNING: Violation Detected!",
+    message: `⚠️ Security violation detected. Return to full screen within 5 seconds or your exam will be auto-submitted.`,
+    count
+  };
 }
 
 class GateCalculator {
@@ -581,12 +657,23 @@ export function PilotExam({ testId }: { testId: string }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [warning, setWarning] = useState<WarningState>({ active: false, seconds: 5 });
+  const [warning, setWarning] = useState<WarningState>({
+    active: false,
+    seconds: 5,
+    title: "",
+    message: "",
+    count: 0
+  });
+  const [submissionNotice, setSubmissionNotice] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [submissionDetails, setSubmissionDetails] = useState<SubmissionDetails | null>(null);
-  const [instructionDelay, setInstructionDelay] = useState(30);
-  const [instructionReady, setInstructionReady] = useState(false);
+  const [instructionDelay, setInstructionDelay] = useState(0);
+  const [instructionReady, setInstructionReady] = useState(true);
   const [instructionAgreed, setInstructionAgreed] = useState(false);
+  const [scheduleCountdown, setScheduleCountdown] = useState<number | null>(null);
+  const scheduleRef = useRef<number | null>(null);
   const [registerForm, setRegisterForm] = useState({
     fullName: "",
     rollNumber: "",
@@ -651,7 +738,8 @@ export function PilotExam({ testId }: { testId: string }) {
           setSession(payload.session);
           if (payload.questions?.length) {
             const hydrated = buildResponseState(payload.questions, payload.responses ?? []);
-            setResponses(hydrated.responses);
+            const cached = !payload.responses?.length ? readCachedResponses() : null;
+            setResponses(cached ?? hydrated.responses);
             setQuestions(payload.questions);
             setCurrentIndex(0);
             setRemainingSeconds(calculateRemainingSeconds(payload.session, payload.exam));
@@ -680,22 +768,10 @@ export function PilotExam({ testId }: { testId: string }) {
 
   useEffect(() => {
     if (stage !== "instructions") {
-      setInstructionDelay(30);
-      setInstructionReady(false);
       return;
     }
-    let seconds = 30;
-    setInstructionDelay(seconds);
-    setInstructionReady(false);
-    const interval = window.setInterval(() => {
-      seconds -= 1;
-      setInstructionDelay(seconds);
-      if (seconds <= 0) {
-        setInstructionReady(true);
-        window.clearInterval(interval);
-      }
-    }, 1000);
-    return () => window.clearInterval(interval);
+    setInstructionDelay(0);
+    setInstructionReady(true);
   }, [stage]);
 
   useEffect(() => {
@@ -708,7 +784,27 @@ export function PilotExam({ testId }: { testId: string }) {
   }, [stage, exam?.id]);
 
   useEffect(() => {
-    if (stage !== "exam" || !exam) {
+    const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+    if (!secureStages.has(stage) || !exam?.fullscreen_required) {
+      return;
+    }
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen();
+    }
+  }, [stage, exam?.fullscreen_required]);
+
+  useEffect(() => {
+    if (stage !== "done") {
+      return;
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    }
+  }, [stage]);
+
+  useEffect(() => {
+    const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+    if (!secureStages.has(stage) || !exam) {
       violationRef.current?.stop();
       return;
     }
@@ -720,15 +816,23 @@ export function PilotExam({ testId }: { testId: string }) {
       onAutoSubmit: async (reason) => {
         await handleSubmit(reason);
       },
-      onWarning: (seconds) => setWarning({ active: true, seconds }),
-      onWarningTick: (seconds) => setWarning({ active: true, seconds }),
-      onWarningClear: () => setWarning({ active: false, seconds: 5 }),
+      onWarning: (payload) => setWarning({ active: true, seconds: 5, ...payload }),
+      onWarningTick: (seconds) => setWarning((current) => ({ ...current, seconds })),
+      onWarningClear: () => setWarning({ active: false, seconds: 5, title: "", message: "", count: 0 }),
       onToast: (message) => {
         setToast(message);
         window.setTimeout(() => setToast(null), 3000);
+      },
+      allowKeyboardInput: (event) => {
+        if (stage !== "feedback") {
+          return false;
+        }
+        const target = event.target as HTMLElement | null;
+        return target?.tagName === "TEXTAREA" || target?.tagName === "INPUT";
       }
     });
-    manager.setLimits(session?.violation_count ?? 0, session?.max_violations ?? exam.max_violations);
+    const maxViolations = Math.max(session?.max_violations ?? exam.max_violations ?? 1, 1);
+    manager.setLimits(session?.violation_count ?? 0, maxViolations);
     manager.start();
     violationRef.current = manager;
     return () => {
@@ -736,6 +840,17 @@ export function PilotExam({ testId }: { testId: string }) {
       violationRef.current = null;
     };
   }, [stage, currentQuestion?.displayNumber, exam?.max_violations, session?.violation_count, session?.max_violations]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (!calculatorRef.current) {
@@ -760,6 +875,18 @@ export function PilotExam({ testId }: { testId: string }) {
     window.addEventListener("popstate", preventBack);
     return () => window.removeEventListener("popstate", preventBack);
   }, [stage]);
+
+  useEffect(() => {
+    if (stage !== "exam") {
+      return;
+    }
+    try {
+      const payload = JSON.stringify({ responses, updatedAt: Date.now() });
+      window.localStorage.setItem(`trinetra_exam_${testId}`, payload);
+    } catch {
+      // ignore storage errors
+    }
+  }, [responses, stage, testId]);
 
   useEffect(() => {
     if (stage !== "submitted") {
@@ -815,6 +942,16 @@ export function PilotExam({ testId }: { testId: string }) {
     }
   }, [stage]);
 
+  useEffect(() => {
+    if (!questions.length) {
+      return;
+    }
+    const sections = getSectionLabels(questions);
+    if (sections.length && !activeSection) {
+      setActiveSection(sections[0]);
+    }
+  }, [questions, activeSection]);
+
   const handleSelectOption = (displayNumber: number, value: string | string[] | null) => {
     updateResponse(displayNumber, (current) => {
       const nextSelected = value;
@@ -828,11 +965,21 @@ export function PilotExam({ testId }: { testId: string }) {
   };
 
   const handleClearResponse = () => {
-    updateResponse(currentDisplayNumber, (current) => ({
-      ...current,
+    const existing = responses[currentDisplayNumber] ?? {
       selected: null,
-      answerChangeCount: current.answerChangeCount + (current.selected ? 1 : 0)
-    }));
+      markedForReview: false,
+      visited: true,
+      firstVisitedAt: new Date().toISOString(),
+      timeSpent: 0,
+      answerChangeCount: 0
+    };
+    const updatedState = {
+      ...existing,
+      selected: null,
+      answerChangeCount: existing.answerChangeCount + (existing.selected ? 1 : 0)
+    };
+    updateResponse(currentDisplayNumber, () => updatedState);
+    void persistResponse(currentDisplayNumber, updatedState);
   };
 
   const updateTimeSpent = useCallback(
@@ -879,6 +1026,20 @@ export function PilotExam({ testId }: { testId: string }) {
     moveToQuestion(currentIndex + 1);
   };
 
+  const handleSaveAndMarkReview = () => {
+    const existing = responses[currentDisplayNumber] ?? {
+      selected: null,
+      markedForReview: false,
+      visited: true,
+      firstVisitedAt: new Date().toISOString(),
+      timeSpent: 0,
+      answerChangeCount: 0
+    };
+    const updatedState = { ...existing, markedForReview: true };
+    handleMarkForReview(currentDisplayNumber, true);
+    void persistResponse(currentDisplayNumber, updatedState);
+  };
+
   const persistResponse = async (displayNumber: number, override?: ResponseState) => {
     const responseState = override ?? responses[displayNumber];
     if (!responseState) {
@@ -908,6 +1069,9 @@ export function PilotExam({ testId }: { testId: string }) {
       return;
     }
     updateTimeSpent(currentDisplayNumber);
+    if (!navigator.onLine) {
+      return;
+    }
     const payload = buildResponsesPayload(responsesRef.current);
     if (!payload.length) {
       return;
@@ -924,6 +1088,9 @@ export function PilotExam({ testId }: { testId: string }) {
   };
 
   const handleSubmit = async (mode: string) => {
+    if (stage !== "exam" && stage !== "countdown") {
+      return;
+    }
     if (busy) {
       return;
     }
@@ -944,6 +1111,13 @@ export function PilotExam({ testId }: { testId: string }) {
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data?.error ?? "Submission failed.");
+      }
+      if (mode === "auto_violation") {
+        setSubmissionNotice("Your exam has been auto-submitted due to repeated violations.");
+      } else if (mode === "auto_time_up") {
+        setSubmissionNotice("Time is up. Your exam has been auto-submitted.");
+      } else {
+        setSubmissionNotice(null);
       }
       setSubmissionDetails(data.submissionDetails);
       setStage("submitted");
@@ -1019,16 +1193,23 @@ export function PilotExam({ testId }: { testId: string }) {
     }
   };
 
-  const handleBeginExam = async () => {
-    if (!instructionAgreed || !instructionReady) {
-      return;
+  const readCachedResponses = () => {
+    try {
+      const raw = window.localStorage.getItem(`trinetra_exam_${testId}`);
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw) as { responses?: Record<number, ResponseState> } | null;
+      if (parsed?.responses && typeof parsed.responses === "object") {
+        return parsed.responses;
+      }
+    } catch {
+      // ignore cache errors
     }
-    const confirmed = window.confirm(
-      "Once you click OK: Your exam timer starts immediately. You cannot go back to instructions. You cannot pause the exam. Are you ready?"
-    );
-    if (!confirmed) {
-      return;
-    }
+    return null;
+  };
+
+  const startExamNow = async () => {
     try {
       await document.documentElement.requestFullscreen();
     } catch {
@@ -1044,17 +1225,70 @@ export function PilotExam({ testId }: { testId: string }) {
       setSession(payload.session);
       setExam(payload.exam);
       setQuestions(payload.questions);
-      setResponses(buildResponseState(payload.questions, []).responses);
+      const cached = readCachedResponses();
+      setResponses(cached ?? buildResponseState(payload.questions, []).responses);
       setCurrentIndex(0);
       setRemainingSeconds(calculateRemainingSeconds(payload.session, payload.exam));
       setStage("exam");
     } catch (error) {
       console.error("start exam failed", error);
       setStatusMessage(error instanceof Error ? error.message : "Unable to start exam.");
+      setStage("instructions");
     } finally {
       setBusy(false);
     }
   };
+
+  const handleBeginExam = async () => {
+    if (!instructionAgreed || !instructionReady) {
+      return;
+    }
+    const confirmed = window.confirm(
+      "Once you click OK: Your exam timer starts immediately. You cannot go back to instructions. You cannot pause the exam. Are you ready?"
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      // Fullscreen may be blocked; continue anyway.
+    }
+    if (exam?.scheduled_start_at) {
+      const target = new Date(exam.scheduled_start_at).getTime();
+      if (!Number.isNaN(target) && target > Date.now()) {
+        scheduleRef.current = target;
+        setScheduleCountdown(Math.max(0, Math.floor((target - Date.now()) / 1000)));
+        setStage("countdown");
+        return;
+      }
+    }
+    await startExamNow();
+  };
+
+  useEffect(() => {
+    if (stage !== "countdown") {
+      return;
+    }
+    if (!document.fullscreenElement) {
+      void document.documentElement.requestFullscreen();
+    }
+    const tick = () => {
+      if (!scheduleRef.current) {
+        return;
+      }
+      const remaining = Math.max(0, Math.floor((scheduleRef.current - Date.now()) / 1000));
+      setScheduleCountdown(remaining);
+      if (remaining <= 0) {
+        scheduleRef.current = null;
+        setScheduleCountdown(0);
+        void startExamNow();
+      }
+    };
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [stage]);
 
   const handleFeedbackSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1084,6 +1318,7 @@ export function PilotExam({ testId }: { testId: string }) {
         throw new Error(payload?.error ?? "Unable to submit feedback.");
       }
       setStage("done");
+      setStatusMessage("Thank you! Your feedback has been submitted.");
       clearExamStorage();
     } catch (error) {
       console.error("feedback failed", error);
@@ -1303,15 +1538,15 @@ export function PilotExam({ testId }: { testId: string }) {
           </div>
 
           <div className="instruction-section">
-            <h3>Section 6 - Two-Strike Violation System</h3>
+            <h3>Section 6 - One-Warning Violation System</h3>
             <div className="violation-flow">
               <div className="flow-step">
                 <strong>Step 1 - First Violation Detected</strong>
-                <p>If you minimize, switch tabs, or exit fullscreen, a 5 second countdown appears and the exam pauses.</p>
+                <p>If you minimize, switch tabs, or exit fullscreen, a red 5-second countdown appears and the violation is recorded.</p>
               </div>
               <div className="flow-step">
-                <strong>Step 2 - Resume or Timeout</strong>
-                <p>Option A: Click RESUME within 5 seconds to continue. Option B: If time expires, the exam is auto-submitted.</p>
+                <strong>Step 2 - Return to Full Screen</strong>
+                <p>Return to full screen within 5 seconds to continue. If time expires, the exam auto-submits.</p>
               </div>
               <div className="flow-step">
                 <strong>Step 3 - Second Violation</strong>
@@ -1322,7 +1557,7 @@ export function PilotExam({ testId }: { testId: string }) {
 
           <div className="instruction-section">
             <h3>Section 7 - Submission Process</h3>
-            <p>Manual submission uses the SUBMIT button with confirmation. Automatic submission occurs when time reaches 00:00 or on violation timeout. After submission you cannot re-enter the exam.</p>
+            <p>Manual submission uses the SUBMIT button with confirmation. Automatic submission occurs when time reaches 00:00 or after repeated violations. After submission you cannot re-enter the exam.</p>
           </div>
 
           <div className="instruction-section">
@@ -1362,18 +1597,16 @@ export function PilotExam({ testId }: { testId: string }) {
         </div>
 
         <div className="instruction-footer">
-          <label className={`instruction-checkbox ${!instructionReady ? "disabled" : ""}`}>
+          <label className="instruction-checkbox">
             <input
               type="checkbox"
               checked={instructionAgreed}
               onChange={(event) => setInstructionAgreed(event.target.checked)}
-              disabled={!instructionReady}
             />
             I have read and understood all instructions above. I agree to follow all examination rules and regulations.
           </label>
           <div className="instruction-actions">
-            {!instructionReady ? <span className="muted">Please read for {instructionDelay} seconds before continuing.</span> : null}
-            <button className="primary-button" type="button" disabled={!instructionAgreed || !instructionReady || busy} onClick={handleBeginExam}>
+            <button className="primary-button" type="button" disabled={!instructionAgreed || busy} onClick={handleBeginExam}>
               {busy ? "Starting..." : "I AM READY TO BEGIN"}
             </button>
           </div>
@@ -1386,6 +1619,14 @@ export function PilotExam({ testId }: { testId: string }) {
     if (!exam || !student) {
       return null;
     }
+    const paletteStats = computePaletteStats(questions, responses);
+    const sectionLabels = getSectionLabels(questions);
+    const useSections = sectionLabels.length > 1;
+    const activeLabel = activeSection ?? (useSections ? sectionLabels[0] : null);
+    const visibleQuestions = useSections && activeLabel
+      ? questions.filter((question) => (question.subject?.trim() || "General") === activeLabel)
+      : questions;
+    const questionIndexMap = new Map(questions.map((question, index) => [question.id, index]));
     return (
       <section className="exam-gate">
           <div className="exam-topbar">
@@ -1410,15 +1651,29 @@ export function PilotExam({ testId }: { testId: string }) {
         </div>
 
         <div className="exam-layout gate-layout">
-          <aside className="exam-panel gate-panel">
+          <aside className="exam-panel gate-panel palette-panel">
             <div className="panel-heading compact-heading">
               <div>
                 <h3>Question Palette</h3>
                 <p>Click a number to jump to a question.</p>
               </div>
             </div>
+            {useSections ? (
+              <div className="palette-tabs">
+                {sectionLabels.map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`chip ${activeLabel === label ? "chip-active" : ""}`}
+                    onClick={() => setActiveSection(label)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="palette-grid">
-              {questions.map((question, index) => {
+              {visibleQuestions.map((question) => {
                 const state = responses[question.displayNumber];
                 const answered = Boolean(state?.selected && serializeSelected(state.selected));
                 const visited = Boolean(state?.visited);
@@ -1432,13 +1687,14 @@ export function PilotExam({ testId }: { testId: string }) {
                   : visited
                   ? "palette-not-answered"
                   : "palette-not-visited";
-                const isCurrent = index === currentIndex ? "current" : "";
+                const fullIndex = questionIndexMap.get(question.id) ?? 0;
+                const isCurrent = fullIndex === currentIndex ? "current" : "";
                 return (
                   <button
                     key={question.id}
                     className={`palette-button ${statusClass} ${isCurrent}`}
                     type="button"
-                    onClick={() => moveToQuestion(index)}
+                    onClick={() => moveToQuestion(fullIndex)}
                   >
                     {question.displayNumber}
                   </button>
@@ -1451,6 +1707,13 @@ export function PilotExam({ testId }: { testId: string }) {
               <span><span className="legend-box orange" /> Marked</span>
               <span><span className="legend-box red" /> Not Answered</span>
               <span><span className="legend-box purple" /> Answered and Marked</span>
+            </div>
+            <div className="palette-summary">
+              <span>Answered: {paletteStats.answered}</span>
+              <span>Not Answered: {paletteStats.notAnswered}</span>
+              <span>Marked: {paletteStats.marked}</span>
+              <span>Answered & Marked: {paletteStats.answeredMarked}</span>
+              <span>Not Visited: {paletteStats.notVisited}</span>
             </div>
           </aside>
 
@@ -1467,7 +1730,7 @@ export function PilotExam({ testId }: { testId: string }) {
             </div>
             {currentQuestion?.image_url ? (
               <div className="question-image">
-                <img src={currentQuestion.image_url} alt="Question visual" />
+                <img src={currentQuestion.image_url} alt="Question visual" loading="lazy" />
               </div>
             ) : null}
             <div className="question-prompt exam-no-select">{currentQuestion?.question_text}</div>
@@ -1556,20 +1819,26 @@ export function PilotExam({ testId }: { testId: string }) {
             </button>
           </div>
           <div className="nav-center">
-            <button className="nav-button warning-button" type="button" onClick={() => handleSaveAndNext(true)}>
-              Mark for Review and Next
-            </button>
-            <button className="nav-button danger-button" type="button" onClick={handleClearResponse}>
+            <button className="nav-button ghost-button" type="button" onClick={handleClearResponse}>
               Clear Response
+            </button>
+            <button className="nav-button warning-button" type="button" onClick={() => handleSaveAndNext(true)}>
+              Mark for Review &amp; Next
+            </button>
+            <button className="nav-button ghost-button" type="button" onClick={() => handleSaveAndMarkReview()}>
+              Save &amp; Mark for Review
             </button>
           </div>
           <div className="nav-right">
-            <button className="nav-button primary-button" type="button" onClick={() => handleSaveAndNext(false)}>
-              Save and Next
-            </button>
-            <button className="nav-button success-button" type="button" onClick={() => void handleSubmit("manual")}>
-              Submit
-            </button>
+            {currentIndex < questions.length - 1 ? (
+              <button className="nav-button primary-button" type="button" onClick={() => handleSaveAndNext(false)}>
+                Save &amp; Next
+              </button>
+            ) : (
+              <button className="nav-button success-button" type="button" onClick={() => void handleSubmit("manual")}>
+                Submit Exam
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -1591,6 +1860,7 @@ export function PilotExam({ testId }: { testId: string }) {
           </div>
         ) : null}
         <div className="submission-info">
+          {submissionNotice ? <p className="alert-banner alert-warning">{submissionNotice}</p> : null}
           <p>Results will not be displayed here for security reasons. The college will publish results separately.</p>
           <div className="timeline">
             <div className="timeline-item"><span>Just Now</span><strong>Exam Submitted</strong></div>
@@ -1666,10 +1936,28 @@ export function PilotExam({ testId }: { testId: string }) {
   return (
     <div className={shellClass}>
       {toast ? <div className="toast">{toast}</div> : null}
+      {!isOnline && (stage === "exam" || stage === "countdown") ? (
+        <div className="alert-banner alert-warning">
+          Connection lost. Your answers are saved locally and will sync when the connection returns.
+        </div>
+      ) : null}
       {statusMessage ? <div className="alert-banner alert-error">{statusMessage}</div> : null}
       {stage === "loading" ? <div className="panel exam-gate-panel">Loading exam session...</div> : null}
       {stage === "register" ? renderRegister() : null}
       {stage === "instructions" ? renderInstructions() : null}
+      {stage === "countdown" ? (
+        <div className="exam-countdown-overlay">
+          <div className="countdown-card">
+            <h2>{scheduleCountdown && scheduleCountdown > 0 ? "Exam starts in" : "Starting exam..."}</h2>
+            <div className="countdown-timer">{formatDuration(scheduleCountdown ?? 0)}</div>
+            <p>
+              {scheduleCountdown && scheduleCountdown > 0
+                ? "Please stay on this screen. The exam will start automatically."
+                : "Preparing your exam. Please hold."}
+            </p>
+          </div>
+        </div>
+      ) : null}
       {stage === "exam" ? renderExam() : null}
       {stage === "submitted" ? renderSubmitted() : null}
       {stage === "feedback" ? renderFeedback() : null}
@@ -1680,12 +1968,12 @@ export function PilotExam({ testId }: { testId: string }) {
         <div className="violation-overlay">
           <div className="violation-card">
             <div className="violation-icon">!</div>
-            <h2>Security Violation Detected</h2>
-            <p>You attempted to leave the exam window. This is your only warning.</p>
+            <h2>{warning.title}</h2>
+            <p>{warning.message}</p>
             <div className="violation-countdown">{warning.seconds}</div>
-            <p>seconds remaining to resume</p>
+            <p className="violation-count">Time remaining: {warning.seconds}s | Violation #{warning.count}</p>
             <button type="button" className="primary-button" onClick={() => violationRef.current?.resumeExam()}>
-              Resume Exam Now
+              Return to Full Screen
             </button>
             <div className="violation-footer">
               Final warning: any further violation will result in immediate automatic submission.
@@ -1812,15 +2100,38 @@ function renderOptions(question: ExamQuestion | undefined, selected: string | st
     return null;
   }
   if (question.question_type === "numerical") {
+    const rawValue = typeof selected === "string" ? selected : "";
+    const value = rawValue.replace(/\D/g, "");
+    const applyValue = (next: string) => onChange(next ? next : null);
+    const appendDigit = (digit: string) => {
+      const next = `${value}${digit}`.replace(/^0+(?=\d)/, "");
+      applyValue(next);
+    };
+    const backspace = () => applyValue(value.slice(0, -1));
+    const clearValue = () => applyValue("");
     return (
-      <label>
-        Numeric Answer
-        <input
-          inputMode="decimal"
-          value={typeof selected === "string" ? selected : ""}
-          onChange={(event) => onChange(event.target.value || null)}
-        />
-      </label>
+      <div className="numeric-entry">
+        <label>
+          Numeric Answer
+          <input inputMode="numeric" pattern="[0-9]*" value={value} readOnly />
+        </label>
+        <div className="numeric-keypad">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
+            <button key={digit} type="button" className="numeric-key" onClick={() => appendDigit(digit)}>
+              {digit}
+            </button>
+          ))}
+          <button type="button" className="numeric-key" onClick={() => appendDigit("0")}>
+            0
+          </button>
+          <button type="button" className="numeric-key danger" onClick={backspace}>
+            ⌫
+          </button>
+          <button type="button" className="numeric-key danger" onClick={clearValue}>
+            Clear
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -1899,4 +2210,40 @@ function renderCalcButton(label: string, onClick: () => void, variant: "default"
       {label}
     </button>
   );
+}
+
+function computePaletteStats(questions: ExamQuestion[], responses: Record<number, ResponseState>) {
+  let answered = 0;
+  let notAnswered = 0;
+  let marked = 0;
+  let answeredMarked = 0;
+  let notVisited = 0;
+
+  for (const question of questions) {
+    const state = responses[question.displayNumber];
+    const hasAnswer = Boolean(state?.selected && serializeSelected(state.selected));
+    const isMarked = Boolean(state?.markedForReview);
+    const visited = Boolean(state?.visited);
+
+    if (!visited) {
+      notVisited += 1;
+    } else if (hasAnswer && isMarked) {
+      answeredMarked += 1;
+    } else if (hasAnswer) {
+      answered += 1;
+    } else if (isMarked) {
+      marked += 1;
+    } else {
+      notAnswered += 1;
+    }
+  }
+
+  return { answered, notAnswered, marked, answeredMarked, notVisited };
+}
+
+function getSectionLabels(questions: ExamQuestion[]) {
+  const labels = questions
+    .map((question) => question.subject?.trim() || "General")
+    .filter(Boolean);
+  return Array.from(new Set(labels));
 }

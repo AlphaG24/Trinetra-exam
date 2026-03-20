@@ -47,11 +47,15 @@ export async function GET(request: NextRequest) {
           role: "student" as const,
           rating: Number(row.overall_experience ?? 0),
           message: messageParts.length ? messageParts.join(" | ") : "Submitted exam feedback.",
-          createdAt: row.submitted_at ?? new Date().toISOString()
+          createdAt: row.submitted_at ?? new Date().toISOString(),
+          source: "exam" as const
         };
       });
 
-      overview.feedbackEntries = [...examFeedback, ...overview.feedbackEntries].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      overview.feedbackEntries = [
+        ...examFeedback,
+        ...overview.feedbackEntries.map((entry) => ({ ...entry, source: "site" as const }))
+      ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
   } catch {
     // Ignore supabase feedback failures.

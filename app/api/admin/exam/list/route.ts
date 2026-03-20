@@ -14,10 +14,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { data, error } = await supabaseAdmin
+  let { data, error } = await supabaseAdmin
     .from("exams")
-    .select("id, title, total_questions, duration_minutes, total_marks, is_active, created_at")
+    .select("id, title, total_questions, duration_minutes, total_marks, is_active, created_at, scheduled_start_at")
     .order("created_at", { ascending: false });
+
+  if (error && error.message.includes("scheduled_start_at")) {
+    const retry = await supabaseAdmin
+      .from("exams")
+      .select("id, title, total_questions, duration_minutes, total_marks, is_active, created_at")
+      .order("created_at", { ascending: false });
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });

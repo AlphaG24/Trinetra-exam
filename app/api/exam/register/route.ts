@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
         studentId: student.id,
         examId: payload.examId,
         durationMinutes: exam.duration_minutes,
-        maxViolations: exam.max_violations,
+        maxViolations: Math.max(exam.max_violations ?? 1, 1),
         ipAddress,
         userAgent: request.headers.get("user-agent") ?? null
       });

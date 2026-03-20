@@ -9,6 +9,7 @@ type ImportExamBody = {
   title: string;
   subject: string;
   durationMinutes: number;
+  scheduledStart?: string;
   notes?: string;
   questions: Question[];
 };
@@ -30,6 +31,7 @@ function normalizeExamPayload(value: ImportExamBody) {
     title: value.title,
     subject: value.subject,
     durationMinutes: value.durationMinutes,
+    scheduledStart: value.scheduledStart,
     notes: value.notes,
     questions: value.questions
   };

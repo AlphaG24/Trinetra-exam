@@ -1252,6 +1252,15 @@ export async function createFeedback(payload: Omit<FeedbackEntry, "id" | "create
   });
 }
 
+export async function deleteFeedbackEntries(ids: string[]) {
+  return withState((state) => {
+    if (!ids.length) {
+      return;
+    }
+    state.feedbackEntries = (state.feedbackEntries ?? []).filter((entry) => !ids.includes(entry.id));
+  });
+}
+
 export async function getAccessibleTestsForUser(userId: string, filters: TestFilters = {}) {
   const database = await readDb();
   const user = database.users.find((item) => item.id === userId);

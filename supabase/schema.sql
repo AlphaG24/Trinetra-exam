@@ -32,6 +32,7 @@ create table if not exists public.exams (
   fullscreen_required boolean default true,
   calculator_enabled boolean default true,
   is_active boolean default true,
+  scheduled_start_at timestamptz,
   created_at timestamptz default now(),
   constraint exams_total_marks_check check (total_marks > 0),
   constraint exams_duration_check check (duration_minutes > 0)
