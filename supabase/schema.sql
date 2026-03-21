@@ -54,6 +54,7 @@ create table if not exists public.questions (
   subject varchar(100),
   topic varchar(100),
   marks numeric(5,2) default 4.0,
+  negative_marks numeric(5,2) default 0.0,
   image_url text,
   created_at timestamptz default now()
 );
@@ -249,7 +250,14 @@ begin
         when sr.selected_option is not null and sr.selected_option <> '' and sr.selected_option = q.correct_option then coalesce(q.marks, 0)
         when sr.selected_option is not null and sr.selected_option <> '' and sr.selected_option <> q.correct_option then
           case
-            when q.question_type = 'mcq' then (coalesce(q.marks, 0) * -1.0 / 3.0)
+            when q.question_type = 'mcq' then (
+              -1 * (
+                case
+                  when coalesce(q.negative_marks, 0) > 0 then coalesce(q.negative_marks, 0)
+                  else coalesce(q.marks, 0) / 3.0
+                end
+              )
+            )
             else 0
           end
         else 0

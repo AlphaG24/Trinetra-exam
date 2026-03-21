@@ -118,6 +118,8 @@ class ViolationManager {
   private isInWarningMode = false;
   private isSubmitted = false;
   private devtoolsInterval: number | null = null;
+  private graceUntil = 0;
+  private devtoolsHits = 0;
   private readonly callbacks: ViolationCallbacks;
 
   constructor(callbacks: ViolationCallbacks) {
@@ -126,6 +128,7 @@ class ViolationManager {
 
   start() {
     this.bindEvents();
+    this.setGracePeriod(1500);
     this.startAutoSave();
     this.startDevtoolsWatch();
   }
@@ -143,6 +146,9 @@ class ViolationManager {
 
   async handleViolation(type: ViolationType) {
     if (this.isSubmitted || this.isInWarningMode) {
+      return;
+    }
+    if (this.isInGracePeriod()) {
       return;
     }
     const nextCount = this.violationCount + 1;
@@ -205,9 +211,18 @@ class ViolationManager {
     } catch {
       // Ignore fullscreen errors, continue exam.
     }
+    this.setGracePeriod(1500);
     await this.logResume();
     this.startAutoSave();
     this.callbacks.onToast(`Exam resumed. Violation count: ${this.violationCount}/${this.maxViolations}`);
+  }
+
+  private setGracePeriod(ms: number) {
+    this.graceUntil = Date.now() + ms;
+  }
+
+  private isInGracePeriod() {
+    return Date.now() < this.graceUntil;
   }
 
   async autoSubmitExam(reason: string) {
@@ -246,18 +261,24 @@ class ViolationManager {
   }
 
   private onVisibilityChange = () => {
-    if (document.hidden) {
+    if (document.hidden && !this.isInGracePeriod()) {
       void this.handleViolation("visibility");
     }
   };
 
   private onBlur = () => {
-    void this.handleViolation("blur");
+    if (!this.isInGracePeriod()) {
+      void this.handleViolation("blur");
+    }
   };
 
   private onFullscreenChange = () => {
     if (!document.fullscreenElement) {
-      void this.handleViolation("fullscreen");
+      if (!this.isInGracePeriod()) {
+        void this.handleViolation("fullscreen");
+      }
+    } else {
+      this.setGracePeriod(800);
     }
   };
 
@@ -337,9 +358,19 @@ class ViolationManager {
       if (this.isSubmitted || this.isInWarningMode) {
         return;
       }
+      if (this.isInGracePeriod()) {
+        this.devtoolsHits = 0;
+        return;
+      }
       const widthGap = Math.abs(window.outerWidth - window.innerWidth);
       const heightGap = Math.abs(window.outerHeight - window.innerHeight);
-      if (widthGap > 160 || heightGap > 160) {
+      if (widthGap > 220 || heightGap > 220) {
+        this.devtoolsHits += 1;
+      } else {
+        this.devtoolsHits = 0;
+      }
+      if (this.devtoolsHits >= 2) {
+        this.devtoolsHits = 0;
         void this.handleViolation("devtools");
       }
     }, 1500);
