@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MathText } from "@/components/math-text";
 
 type ExamConfig = {
   id: string;
@@ -1733,7 +1734,9 @@ export function PilotExam({ testId }: { testId: string }) {
                 <img src={currentQuestion.image_url} alt="Question visual" loading="lazy" />
               </div>
             ) : null}
-            <div className="question-prompt exam-no-select">{currentQuestion?.question_text}</div>
+            <div className="question-prompt exam-no-select">
+              <MathText text={currentQuestion?.question_text} />
+            </div>
             <div className="response-form">
               {renderOptions(currentQuestion, responses[currentDisplayNumber]?.selected ?? null, (value) => handleSelectOption(currentDisplayNumber, value))}
             </div>
@@ -2158,7 +2161,9 @@ function renderOptions(question: ExamQuestion | undefined, selected: string | st
                 onChange(next.length ? next : null);
               }}
             />
-            <span><strong>{option.key}.</strong> {option.value}</span>
+            <span>
+              <strong>{option.key}.</strong> <MathText text={option.value ?? ""} />
+            </span>
           </label>
         ))}
       </>
@@ -2167,17 +2172,19 @@ function renderOptions(question: ExamQuestion | undefined, selected: string | st
 
   return (
     <>
-      {options.map((option) => (
-        <label className="option-row" key={`${question.id}-${option.key}`}>
-          <input
-            type="radio"
-            name={`question-${question.id}`}
-            checked={selected === option.key}
-            onChange={() => onChange(option.key)}
-          />
-          <span><strong>{option.key}.</strong> {option.value}</span>
-        </label>
-      ))}
+    {options.map((option) => (
+      <label className="option-row" key={`${question.id}-${option.key}`}>
+        <input
+          type="radio"
+          name={`question-${question.id}`}
+          checked={selected === option.key}
+          onChange={() => onChange(option.key)}
+        />
+        <span>
+          <strong>{option.key}.</strong> <MathText text={option.value ?? ""} />
+        </span>
+      </label>
+    ))}
     </>
   );
 }

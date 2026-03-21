@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 import { DEFAULT_VALIDITY_PLANS, YEAR_OPTIONS } from "@/lib/seed";
 import { supabase } from "@/lib/supabaseClient";
+import { MathText } from "@/components/math-text";
 
 type AdminDashboardProps = {
   subjects: string[];
@@ -1406,7 +1407,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               <label>Correct Answer<input value={draft.answer} onChange={(event) => setDraft((current) => ({ ...current, answer: event.target.value }))} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label>
               <button className="secondary-button" type="button" onClick={addManualQuestion}>Add Question</button>
             </div>
-            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No questions added yet.</strong><p>Add questions here to create the test.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p>{question.prompt}</p></div>)}</div>
+            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No questions added yet.</strong><p>Add questions here to create the test.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p><MathText text={question.prompt} /></p></div>)}</div>
           </div>
         </div>
       </section>

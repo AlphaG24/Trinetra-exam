@@ -11,6 +11,7 @@
   "dependencies": {
     "@types/pg": "^8.18.0",
     "@supabase/supabase-js": "^2.49.1",
+    "katex": "^0.16.10",
     "next": "15.5.12",
     "pdf-parse": "1.1.1",
     "pg": "^8.20.0",

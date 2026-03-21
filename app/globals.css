@@ -2088,3 +2088,16 @@ body::before {
     transform: scale(1.06);
   }
 }
+@import "katex/dist/katex.min.css";
+
+:root {
+  --math-inline-font: "Times New Roman", Georgia, serif;
+}
+
+.math-text .katex {
+  font-size: 1.02em;
+}
+
+.math-text .katex-display {
+  margin: 0.6rem 0;
+}
