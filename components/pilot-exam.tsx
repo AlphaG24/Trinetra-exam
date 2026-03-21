@@ -430,6 +430,7 @@ class GateCalculator {
   angleMode: "DEG" | "RAD" = "DEG";
   lastAnswer = 0;
   waitingForOperand = false;
+  displayValue = "0";
   private readonly onUpdate: (value: string, mode: "DEG" | "RAD") => void;
 
   constructor(onUpdate: (value: string, mode: "DEG" | "RAD") => void) {
@@ -438,12 +439,32 @@ class GateCalculator {
   }
 
   private emit() {
-    this.onUpdate(this.currentValue, this.angleMode);
+    this.onUpdate(this.displayValue, this.angleMode);
   }
 
   private setValue(value: string) {
     this.currentValue = value;
+    this.displayValue = value;
     this.emit();
+  }
+
+  private getOperationSymbol(op: string | null) {
+    switch (op) {
+      case "*":
+        return "×";
+      case "/":
+        return "÷";
+      case "-":
+        return "−";
+      case "+":
+        return "+";
+      case "mod":
+        return "mod";
+      case "pow":
+        return "^";
+      default:
+        return "";
+    }
   }
 
   private parseCurrent() {
@@ -457,6 +478,12 @@ class GateCalculator {
     } else {
       this.currentValue = this.currentValue === "0" ? digit : `${this.currentValue}${digit}`;
     }
+    if (this.operation && this.previousValue) {
+      const symbol = this.getOperationSymbol(this.operation);
+      this.displayValue = `${this.previousValue} ${symbol} ${this.currentValue}`;
+    } else {
+      this.displayValue = this.currentValue;
+    }
     this.emit();
   }
 
@@ -464,11 +491,23 @@ class GateCalculator {
     if (this.waitingForOperand) {
       this.currentValue = "0.";
       this.waitingForOperand = false;
+      if (this.operation && this.previousValue) {
+        const symbol = this.getOperationSymbol(this.operation);
+        this.displayValue = `${this.previousValue} ${symbol} ${this.currentValue}`;
+      } else {
+        this.displayValue = this.currentValue;
+      }
       this.emit();
       return;
     }
     if (!this.currentValue.includes(".")) {
       this.currentValue = `${this.currentValue}.`;
+      if (this.operation && this.previousValue) {
+        const symbol = this.getOperationSymbol(this.operation);
+        this.displayValue = `${this.previousValue} ${symbol} ${this.currentValue}`;
+      } else {
+        this.displayValue = this.currentValue;
+      }
       this.emit();
     }
   }
@@ -478,6 +517,7 @@ class GateCalculator {
     this.previousValue = "";
     this.operation = null;
     this.waitingForOperand = false;
+    this.displayValue = "0";
     this.emit();
   }
 
@@ -490,6 +530,12 @@ class GateCalculator {
     } else {
       this.currentValue = this.currentValue.slice(0, -1);
     }
+    if (this.operation && this.previousValue) {
+      const symbol = this.getOperationSymbol(this.operation);
+      this.displayValue = `${this.previousValue} ${symbol} ${this.currentValue}`;
+    } else {
+      this.displayValue = this.currentValue;
+    }
     this.emit();
   }
 
@@ -500,6 +546,9 @@ class GateCalculator {
     this.previousValue = this.currentValue;
     this.operation = op;
     this.waitingForOperand = true;
+    const symbol = this.getOperationSymbol(op);
+    this.displayValue = `${this.previousValue} ${symbol}`;
+    this.emit();
   }
 
   calculate() {
@@ -2104,11 +2153,28 @@ function renderOptions(question: ExamQuestion | undefined, selected: string | st
   }
   if (question.question_type === "numerical") {
     const rawValue = typeof selected === "string" ? selected : "";
-    const value = rawValue.replace(/\D/g, "");
+    const sanitized = rawValue.replace(/[^0-9.\-]/g, "");
+    const hasLeadingMinus = sanitized.startsWith("-");
+    const stripped = sanitized.replace(/-/g, "");
+    const [whole, ...fractionParts] = stripped.split(".");
+    const baseValue = whole + (fractionParts.length ? `.${fractionParts.join("")}` : "");
+    const value = hasLeadingMinus ? `-${baseValue}` : baseValue;
     const applyValue = (next: string) => onChange(next ? next : null);
     const appendDigit = (digit: string) => {
-      const next = `${value}${digit}`.replace(/^0+(?=\d)/, "");
+      const next = `${value}${digit}`.replace(/^(-?)0+(?=\d)/, "$1");
       applyValue(next);
+    };
+    const appendDot = () => {
+      if (!value.includes(".")) {
+        applyValue(value ? `${value}.` : "0.");
+      }
+    };
+    const toggleSign = () => {
+      if (!value || value === "0" || value === "0.") {
+        applyValue("-");
+        return;
+      }
+      applyValue(value.startsWith("-") ? value.slice(1) : `-${value}`);
     };
     const backspace = () => applyValue(value.slice(0, -1));
     const clearValue = () => applyValue("");
@@ -2116,7 +2182,7 @@ function renderOptions(question: ExamQuestion | undefined, selected: string | st
       <div className="numeric-entry">
         <label>
           Numeric Answer
-          <input inputMode="numeric" pattern="[0-9]*" value={value} readOnly />
+          <input inputMode="decimal" value={value} readOnly />
         </label>
         <div className="numeric-keypad">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
@@ -2124,9 +2190,9 @@ function renderOptions(question: ExamQuestion | undefined, selected: string | st
               {digit}
             </button>
           ))}
-          <button type="button" className="numeric-key" onClick={() => appendDigit("0")}>
-            0
-          </button>
+          <button type="button" className="numeric-key" onClick={toggleSign}>±</button>
+          <button type="button" className="numeric-key" onClick={() => appendDigit("0")}>0</button>
+          <button type="button" className="numeric-key" onClick={appendDot}>.</button>
           <button type="button" className="numeric-key danger" onClick={backspace}>
             ⌫
           </button>
