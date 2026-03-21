@@ -282,9 +282,16 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         setLoadingAuth(false);
       } catch (error) {
         if (!ignore) {
+          const isAbort =
+            (error instanceof DOMException && error.name === "AbortError") ||
+            (error instanceof Error && error.name === "AbortError");
           setAuthenticated(false);
           setLoadingAuth(false);
-          setMessage(error instanceof Error ? `Unable to check admin session. ${error.message}` : "Unable to check admin session.");
+          if (!isAbort) {
+            setMessage(error instanceof Error ? `Unable to check admin session. ${error.message}` : "Unable to check admin session.");
+          } else {
+            setMessage(null);
+          }
         }
       } finally {
         window.clearTimeout(timeout);

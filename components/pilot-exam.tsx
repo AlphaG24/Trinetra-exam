@@ -141,7 +141,7 @@ class ViolationManager {
 
   setLimits(count: number, maxViolations: number) {
     this.violationCount = count;
-    this.maxViolations = maxViolations;
+    this.maxViolations = Math.min(Math.max(maxViolations, 1), 1);
   }
 
   async handleViolation(type: ViolationType) {
@@ -155,21 +155,23 @@ class ViolationManager {
     this.violationCount = nextCount;
     const warningPayload = getViolationWarning(type, nextCount);
 
-    try {
-      const response = await fetch("/api/exam/violation", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, questionNumber: this.callbacks.getQuestionNumber() })
-      });
-      const payload = (await response.json()) as ViolationLogResponse;
-      if (!response.ok) {
-        throw new Error("violation log failed");
+    void (async () => {
+      try {
+        const response = await fetch("/api/exam/violation", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type, questionNumber: this.callbacks.getQuestionNumber() })
+        });
+        const payload = (await response.json()) as ViolationLogResponse;
+        if (!response.ok) {
+          throw new Error("violation log failed");
+        }
+        this.violationCount = payload.violationCount;
+        this.maxViolations = Math.min(Math.max(payload.maxViolations, 1), 1);
+      } catch (error) {
+        console.error("violation handler error", error);
       }
-      this.violationCount = payload.violationCount;
-      this.maxViolations = payload.maxViolations;
-    } catch (error) {
-      console.error("violation handler error", error);
-    }
+    })();
 
     if (nextCount > this.maxViolations) {
       await this.autoSubmitExam("auto_violation");
