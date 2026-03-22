@@ -129,9 +129,24 @@ function getPool() {
     throw new Error("DATABASE_URL is required for the PostgreSQL adapter.");
   }
 
+  let resolvedConnectionString = connectionString;
+  try {
+    const url = new URL(connectionString);
+    if (url.searchParams.has("sslmode") || url.searchParams.has("sslmode".toUpperCase())) {
+      url.searchParams.delete("sslmode");
+      url.searchParams.delete("SSLMode");
+      resolvedConnectionString = url.toString();
+    }
+  } catch {
+    resolvedConnectionString = connectionString;
+  }
+
+  const useSsl = !connectionString.includes("localhost") && !connectionString.includes("127.0.0.1");
+  const sslOptions = useSsl ? { rejectUnauthorized: false } : undefined;
+
   pool = new Pool({
-    connectionString,
-    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false },
+    connectionString: resolvedConnectionString,
+    ssl: sslOptions,
     min: 20,
     max: 150
   });
