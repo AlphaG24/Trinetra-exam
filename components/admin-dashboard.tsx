@@ -43,6 +43,10 @@ type JsonImportTest = {
   gateSyllabusOnly: boolean;
   notes: string;
   questions: Question[];
+  feedbackEnabled?: boolean;
+  feedbackMandatory?: boolean;
+  feedbackTemplate?: Record<string, unknown> | null;
+  unsavedAnswerWarning?: boolean;
 };
 
 type ReviewQuestionDraft = {
@@ -115,6 +119,24 @@ type SupabaseExam = {
   is_active: boolean;
   created_at?: string;
   scheduled_start_at?: string | null;
+};
+
+type ExamAttempt = {
+  id: string;
+  studentId: string;
+  status: string;
+  submissionType: string | null;
+  violationCount: number;
+  startedAt: string | null;
+  submittedAt: string | null;
+  allocatedDuration: number | null;
+  reEntryAllowed: boolean;
+  reEntryCount: number;
+  reEntryType: string | null;
+  timeOverrideMinutes: number | null;
+  student?: { name: string; roll_number: string; email: string };
+  result?: { marksObtained: number | null; totalMarks: number | null; percentage: number | null } | null;
+  timeUsedSeconds: number;
 };
 
 type SeriesFormState = {
@@ -202,6 +224,14 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [tests, setTests] = useState(initialTests);
   const [commerce, setCommerce] = useState<CommerceOverview>(emptyCommerce);
   const [supabaseExams, setSupabaseExams] = useState<SupabaseExam[]>([]);
+  const [attemptsExamId, setAttemptsExamId] = useState("");
+  const [examAttempts, setExamAttempts] = useState<ExamAttempt[]>([]);
+  const [attemptsBusy, setAttemptsBusy] = useState(false);
+  const [reentryModal, setReentryModal] = useState<ExamAttempt | null>(null);
+  const [reentryMode, setReentryMode] = useState<"resume" | "reset">("resume");
+  const [reentryReason, setReentryReason] = useState("");
+  const [reentryOverride, setReentryOverride] = useState("");
+  const [reentryBusy, setReentryBusy] = useState(false);
   const [supabaseMessage, setSupabaseMessage] = useState<string | null>(null);
   const [supabaseBusy, setSupabaseBusy] = useState(false);
   const [supabaseSyncBusy, setSupabaseSyncBusy] = useState(false);
@@ -245,7 +275,10 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     answerSourceType: "separate",
     availabilityYears: [...YEAR_OPTIONS] as AcademicYear[],
     gateSyllabusOnly: true,
-    notes: ""
+    notes: "",
+    feedbackEnabled: true,
+    feedbackMandatory: false,
+    unsavedAnswerWarning: true
   });
   const [message, setMessage] = useState<string | null>(null);
   const [jsonImportMessage, setJsonImportMessage] = useState<string | null>(null);
@@ -356,6 +389,75 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       setSupabaseExams(payload.exams ?? []);
     } catch {
       // Ignore transient refresh failures.
+    }
+  }
+
+  const formatSeconds = (value: number) => {
+    const total = Math.max(0, Math.floor(value));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    return [hours, minutes, seconds].map((unit) => String(unit).padStart(2, "0")).join(":");
+  };
+
+  async function fetchExamAttempts(examId: string) {
+    if (!examId) {
+      setExamAttempts([]);
+      return;
+    }
+    setAttemptsBusy(true);
+    try {
+      const response = await fetch(`/api/admin/exam/attempts?examId=${encodeURIComponent(examId)}`, {
+        credentials: "include"
+      });
+      const payload = (await response.json()) as { attempts?: ExamAttempt[]; error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to load attempts.");
+      }
+      setExamAttempts(payload.attempts ?? []);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to load attempts.");
+    } finally {
+      setAttemptsBusy(false);
+    }
+  }
+
+  async function submitReentry() {
+    if (!reentryModal) {
+      return;
+    }
+    setReentryBusy(true);
+    try {
+      const response = await fetch("/api/admin/exam/reentry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: reentryModal.id,
+          mode: reentryMode,
+          reason: reentryReason.trim() || null,
+          timeOverrideMinutes: reentryOverride ? Number(reentryOverride) : null
+        })
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to grant re-entry.");
+      }
+      setExamAttempts((current) =>
+        current.map((attempt) =>
+          attempt.id === reentryModal.id
+            ? { ...attempt, reEntryAllowed: true, reEntryType: reentryMode, timeOverrideMinutes: reentryOverride ? Number(reentryOverride) : null }
+            : attempt
+        )
+      );
+      setMessage("Re-entry granted successfully.");
+      setReentryModal(null);
+      setReentryReason("");
+      setReentryOverride("");
+      setReentryMode("resume");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to grant re-entry.");
+    } finally {
+      setReentryBusy(false);
     }
   }
 
@@ -641,7 +743,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               : [...YEAR_OPTIONS],
             gateSyllabusOnly: rawTest.gateSyllabusOnly === false ? false : true,
             notes: String(rawTest.notes ?? "Imported from JSON file.").trim(),
-            questions
+            questions,
+            feedbackEnabled: rawTest.feedbackEnabled === false ? false : form.feedbackEnabled,
+            feedbackMandatory: rawTest.feedbackMandatory === true ? true : form.feedbackMandatory,
+            feedbackTemplate: (rawTest.feedbackTemplate as Record<string, unknown> | null) ?? null,
+            unsavedAnswerWarning: rawTest.unsavedAnswerWarning === false ? false : form.unsavedAnswerWarning
           };
         });
         return { tests };
@@ -702,7 +808,10 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               ? (meta.availabilityYears as AcademicYear[])
               : current.availabilityYears,
             gateSyllabusOnly: meta.gateSyllabusOnly === false ? false : current.gateSyllabusOnly,
-            notes: String(meta.notes ?? current.notes)
+            notes: String(meta.notes ?? current.notes),
+            feedbackEnabled: meta.feedbackEnabled === false ? false : current.feedbackEnabled,
+            feedbackMandatory: meta.feedbackMandatory === true ? true : current.feedbackMandatory,
+            unsavedAnswerWarning: meta.unsavedAnswerWarning === false ? false : current.unsavedAnswerWarning
           }));
         }
         setJsonImportMessage(`Imported ${parsed.questions.length} questions into the manual builder.`);
@@ -780,7 +889,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         durationMinutes: item.durationMinutes,
         scheduledStart: normalizeScheduledStart(item.scheduledStart ?? ""),
         notes: item.notes,
-        questions: item.questions
+        questions: item.questions,
+        feedbackEnabled: item.feedbackEnabled ?? form.feedbackEnabled,
+        feedbackMandatory: item.feedbackMandatory ?? form.feedbackMandatory,
+        feedbackTemplate: item.feedbackTemplate ?? null,
+        unsavedAnswerWarning: item.unsavedAnswerWarning ?? form.unsavedAnswerWarning
       }))
       : manualQuestions.length
         ? [{
@@ -789,7 +902,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           durationMinutes: form.durationMinutes,
           scheduledStart: normalizeScheduledStart(form.scheduledStart ?? ""),
           notes: form.notes,
-          questions: manualQuestions
+          questions: manualQuestions,
+          feedbackEnabled: form.feedbackEnabled,
+          feedbackMandatory: form.feedbackMandatory,
+          feedbackTemplate: null,
+          unsavedAnswerWarning: form.unsavedAnswerWarning
         }]
         : [];
 
@@ -802,7 +919,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       setSupabaseMessage("Please provide a title for every test before importing to LIVE EXAM.");
       return;
     }
-
     setSupabaseBusy(true);
 
     try {
@@ -833,9 +949,17 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   async function syncExistingTestsToSupabase() {
     setSupabaseMessage(null);
     setSupabaseSyncBusy(true);
-
     try {
-      const response = await fetch("/api/admin/exam/sync-tests", { method: "POST" });
+      const response = await fetch("/api/admin/exam/sync-tests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feedbackEnabled: form.feedbackEnabled,
+          feedbackMandatory: form.feedbackMandatory,
+          feedbackTemplate: null,
+          unsavedAnswerWarning: form.unsavedAnswerWarning
+        })
+      });
       const payload = (await response.json()) as { total?: number; error?: string };
       if (!response.ok) {
         throw new Error(payload.error ?? "Unable to sync tests.");
@@ -861,7 +985,13 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       const response = await fetch("/api/admin/exam/sync-tests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ testIds: selectedIds })
+        body: JSON.stringify({
+          testIds: selectedIds,
+          feedbackEnabled: form.feedbackEnabled,
+          feedbackMandatory: form.feedbackMandatory,
+          feedbackTemplate: null,
+          unsavedAnswerWarning: form.unsavedAnswerWarning
+        })
       });
       const payload = (await response.json()) as { total?: number; error?: string };
       if (!response.ok) {
@@ -966,7 +1096,10 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         answerSourceType: "separate",
         availabilityYears: [...YEAR_OPTIONS],
         gateSyllabusOnly: true,
-        notes: ""
+        notes: "",
+        feedbackEnabled: true,
+        feedbackMandatory: false,
+        unsavedAnswerWarning: true
       });
       await refreshDashboard();
       setMessage(
@@ -1337,6 +1470,24 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             <label>Subject<select value={form.subject} onChange={(event) => setForm((current) => ({ ...current, subject: event.target.value }))}>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></label>
             <label>Duration (minutes)<input type="number" min={15} value={form.durationMinutes} onChange={(event) => setForm((current) => ({ ...current, durationMinutes: Number(event.target.value) }))} required /></label>
             <label>Scheduled Start (optional)<input type="datetime-local" value={form.scheduledStart} onChange={(event) => setForm((current) => ({ ...current, scheduledStart: event.target.value }))} /></label>
+            <div className="feature-card compact-stack">
+              <strong>Security Mode</strong>
+              <p>Live exams use fullscreen + violation monitoring. Exit passwords have been disabled.</p>
+            </div>
+            <div className="check-grid">
+              <label className="toggle-card">
+                <input type="checkbox" checked={form.feedbackEnabled} onChange={(event) => setForm((current) => ({ ...current, feedbackEnabled: event.target.checked }))} />
+                <span>Enable Feedback Form After Exam</span>
+              </label>
+              <label className="toggle-card">
+                <input type="checkbox" checked={form.feedbackMandatory} onChange={(event) => setForm((current) => ({ ...current, feedbackMandatory: event.target.checked }))} />
+                <span>Feedback Mandatory Before Results</span>
+              </label>
+              <label className="toggle-card">
+                <input type="checkbox" checked={form.unsavedAnswerWarning} onChange={(event) => setForm((current) => ({ ...current, unsavedAnswerWarning: event.target.checked }))} />
+                <span>Warn Before Leaving Unsaved Answer</span>
+              </label>
+            </div>
             <label>Submission Mode<select value={form.submissionPolicy} onChange={(event) => setForm((current) => ({ ...current, submissionPolicy: event.target.value as Test["submissionPolicy"] }))}><option value="both">Manual and automatic</option><option value="manual">Manual only</option><option value="automatic">Automatic only</option></select></label>
             <div className="feature-card compact-stack">
               <strong>Manual-only mode</strong>
@@ -1607,6 +1758,95 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       <section className="panel motion-rise motion-delay-3">
         <div className="panel-heading compact-heading">
           <div>
+            <h3>Student Attempts & Re-entry</h3>
+            <p>Review completed attempts and grant re-entry when needed.</p>
+          </div>
+        </div>
+        <div className="stack-form">
+          <label>
+            Select LIVE EXAM
+            <select
+              value={attemptsExamId}
+              onChange={(event) => setAttemptsExamId(event.target.value)}
+            >
+              <option value="">Choose an exam</option>
+              {supabaseExams.map((exam) => (
+                <option key={exam.id} value={exam.id}>{exam.title}</option>
+              ))}
+            </select>
+          </label>
+          <div className="list-item-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => void fetchExamAttempts(attemptsExamId)}
+              disabled={!attemptsExamId || attemptsBusy}
+            >
+              {attemptsBusy ? "Loading..." : "Load Attempts"}
+            </button>
+          </div>
+        </div>
+        <div className="list-stack">
+          {!attemptsExamId ? (
+            <div className="list-item">
+              <strong>Select a LIVE EXAM to view attempts.</strong>
+              <p>Use this panel to grant re-entry in resume or reset mode.</p>
+            </div>
+          ) : attemptsBusy ? (
+            <div className="list-item">
+              <strong>Loading attempts...</strong>
+              <p>Fetching student attempts for the selected exam.</p>
+            </div>
+          ) : examAttempts.length === 0 ? (
+            <div className="list-item">
+              <strong>No attempts found yet.</strong>
+              <p>Once students start the exam, attempts will show here.</p>
+            </div>
+          ) : (
+            examAttempts.map((attempt) => (
+              <div className="feature-card" key={attempt.id}>
+                <div className="list-item-header">
+                  <div>
+                    <strong>{attempt.student?.name ?? "Student"}</strong>
+                    <p>{attempt.student?.roll_number ?? "—"} | {attempt.student?.email ?? "—"}</p>
+                    <p>Status: {attempt.status} {attempt.submissionType ? `(${attempt.submissionType})` : ""}</p>
+                  </div>
+                  <div className="list-item-actions">
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => {
+                        setReentryModal(attempt);
+                        setReentryMode("resume");
+                        setReentryReason("");
+                        setReentryOverride("");
+                      }}
+                      disabled={attempt.reEntryAllowed}
+                    >
+                      {attempt.reEntryAllowed ? "Re-entry Granted" : "Allow Re-entry"}
+                    </button>
+                  </div>
+                </div>
+                <div className="badge-row">
+                  <span className="chip">Violations: {attempt.violationCount}</span>
+                  <span className="chip">Time Used: {formatSeconds(attempt.timeUsedSeconds)}</span>
+                  <span className="chip">Re-entry Count: {attempt.reEntryCount}</span>
+                </div>
+                <p>
+                  Score: {attempt.result?.marksObtained ?? "—"} / {attempt.result?.totalMarks ?? "—"}
+                  {attempt.result?.percentage !== null && attempt.result?.percentage !== undefined
+                    ? ` (${Number(attempt.result?.percentage).toFixed(2)}%)`
+                    : ""}
+                </p>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className="panel motion-rise motion-delay-3">
+        <div className="panel-heading compact-heading">
+          <div>
             <h3>Managed Tests</h3>
             <p>Open review mode to edit questions, topics, and notes before students attempt the test.</p>
           </div>
@@ -1677,6 +1917,64 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           )}
         </div>
       </section>
+      {reentryModal ? (
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <h3>Allow Re-entry</h3>
+            <p>
+              Grant re-entry for <strong>{reentryModal.student?.name ?? "Student"}</strong> (
+              {reentryModal.student?.roll_number ?? "—"}).
+            </p>
+            <div className="check-grid">
+              <label className="toggle-card">
+                <input
+                  type="radio"
+                  name="reentryMode"
+                  checked={reentryMode === "resume"}
+                  onChange={() => setReentryMode("resume")}
+                />
+                <span>Resume attempt (keep answers)</span>
+              </label>
+              <label className="toggle-card">
+                <input
+                  type="radio"
+                  name="reentryMode"
+                  checked={reentryMode === "reset"}
+                  onChange={() => setReentryMode("reset")}
+                />
+                <span>Reset attempt (clear answers)</span>
+              </label>
+            </div>
+            <label>
+              Remaining Time Override (minutes)
+              <input
+                type="number"
+                min={1}
+                value={reentryOverride}
+                onChange={(event) => setReentryOverride(event.target.value)}
+                placeholder="Leave blank to use remaining time"
+              />
+            </label>
+            <label>
+              Reason for re-entry
+              <textarea
+                rows={3}
+                value={reentryReason}
+                onChange={(event) => setReentryReason(event.target.value)}
+                placeholder="Optional reason (logged in audit)"
+              />
+            </label>
+            <div className="button-row">
+              <button className="ghost-button" type="button" onClick={() => setReentryModal(null)}>
+                Cancel
+              </button>
+              <button className="primary-button" type="button" onClick={() => void submitReentry()} disabled={reentryBusy}>
+                {reentryBusy ? "Granting..." : "Allow Re-entry"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

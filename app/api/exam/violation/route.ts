@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EXAM_SESSION_COOKIE } from "@/lib/auth";
-import { fetchSessionByToken, insertAuditLog, insertViolation, updateViolationCount } from "@/lib/exam-supabase";
+import { fetchSessionByToken, insertAuditLog, insertViolation, updateSessionMaxViolations, updateViolationCount } from "@/lib/exam-supabase";
 
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(EXAM_SESSION_COOKIE)?.value;
@@ -22,13 +22,17 @@ export async function POST(request: NextRequest) {
     if (!session) {
       return NextResponse.json({ error: "Session not found." }, { status: 404 });
     }
+    const maxViolations = 3;
     const newCount = session.violation_count + 1;
     await updateViolationCount(session.id, newCount);
+    if (session.max_violations !== maxViolations) {
+      await updateSessionMaxViolations(session.id, maxViolations);
+    }
     await insertViolation({
       sessionId: session.id,
       violationType: mapViolationType(payload.type),
       violationCount: newCount,
-      actionTaken: newCount > session.max_violations ? "auto_submit" : "warning_5sec",
+      actionTaken: newCount >= maxViolations ? "auto_submit" : "warning_5sec",
       questionNumber: payload.questionNumber ?? null,
       metadata: { source: payload.type, ...payload.metadata }
     });
@@ -40,8 +44,8 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({
       violationCount: newCount,
-      shouldSubmit: newCount > session.max_violations,
-      maxViolations: session.max_violations
+      shouldSubmit: newCount >= maxViolations,
+      maxViolations
     });
   } catch (error) {
     console.error("violation error", error);

@@ -28,7 +28,7 @@ create table if not exists public.exams (
   marks_per_wrong numeric(5,2) default -1.0,
   marks_per_unattempted numeric(5,2) default 0.0,
   enable_shuffling boolean default true,
-  max_violations integer default 1,
+  max_violations integer default 3,
   fullscreen_required boolean default true,
   calculator_enabled boolean default true,
   is_active boolean default true,
@@ -72,7 +72,7 @@ create table if not exists public.exam_sessions (
   status varchar(20) default 'active' check (status in ('active', 'completed', 'auto_submitted', 'expired')),
   submission_type varchar(50) check (submission_type in ('manual', 'auto_violation', 'auto_timeout', 'auto_time_up', 'timeout_no_resume')),
   violation_count integer default 0 check (violation_count >= 0),
-  max_violations integer default 1,
+  max_violations integer default 3,
   started_at timestamptz default now(),
   submitted_at timestamptz,
   last_activity timestamptz default now(),
@@ -353,3 +353,21 @@ create policy "service_role_feedback" on public.feedback
 drop policy if exists "service_role_audit" on public.audit_log;
 create policy "service_role_audit" on public.audit_log
   for all using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
+
+-- Safe browser & feedback additions (v2.0)
+alter table public.exams
+  add column if not exists exit_password varchar(128),
+  add column if not exists feedback_enabled boolean default true,
+  add column if not exists feedback_mandatory boolean default false,
+  add column if not exists feedback_template jsonb,
+  add column if not exists unsaved_answer_warning boolean default true;
+
+-- Admin re-entry controls (v2.0)
+alter table public.exam_sessions
+  add column if not exists re_entry_allowed boolean default false,
+  add column if not exists re_entry_count integer default 0,
+  add column if not exists re_entry_reason text,
+  add column if not exists re_entry_granted_by text,
+  add column if not exists re_entry_granted_at timestamptz,
+  add column if not exists re_entry_type varchar(20),
+  add column if not exists time_override_minutes integer;

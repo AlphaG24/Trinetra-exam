@@ -17,6 +17,10 @@ export type ExamConfig = {
   calculator_enabled: boolean;
   is_active: boolean;
   scheduled_start_at?: string | null;
+  feedback_enabled?: boolean;
+  feedback_mandatory?: boolean;
+  feedback_template?: Record<string, unknown> | null;
+  unsaved_answer_warning?: boolean;
 };
 
 export type ExamQuestionRow = {
@@ -46,18 +50,52 @@ export type ExamSessionRow = {
   submitted_at: string | null;
   last_activity: string;
   allocated_duration: number | null;
+  re_entry_allowed?: boolean | null;
+  re_entry_count?: number | null;
+  re_entry_reason?: string | null;
+  re_entry_granted_by?: string | null;
+  re_entry_granted_at?: string | null;
+  re_entry_type?: string | null;
+  time_override_minutes?: number | null;
 };
 
 export async function fetchExam(examId: string) {
-  const { data, error } = await supabaseAdmin.from("exams").select("*").eq("id", examId).maybeSingle();
+  const { data, error } = await supabaseAdmin
+    .from("exams")
+    .select(
+      [
+        "id",
+        "title",
+        "description",
+        "total_questions",
+        "duration_minutes",
+        "total_marks",
+        "marks_per_correct",
+        "marks_per_wrong",
+        "marks_per_unattempted",
+        "enable_shuffling",
+        "max_violations",
+        "fullscreen_required",
+        "calculator_enabled",
+        "is_active",
+        "scheduled_start_at",
+        "feedback_enabled",
+        "feedback_mandatory",
+        "feedback_template",
+        "unsaved_answer_warning"
+      ].join(", ")
+    )
+    .eq("id", examId)
+    .maybeSingle();
   if (error) {
     throw new Error(error.message);
   }
   if (!data) {
     throw new Error("Exam not found.");
   }
-  return data as ExamConfig;
+  return data as unknown as ExamConfig;
 }
+
 
 export async function fetchQuestions(examId: string) {
   const { data, error } = await supabaseAdmin
@@ -148,7 +186,7 @@ export async function createSession(payload: {
     status: "active",
     submission_type: null,
     violation_count: 0,
-    max_violations: payload.maxViolations,
+    max_violations: Math.max(payload.maxViolations, 3),
     started_at: null,
     submitted_at: null,
     last_activity: new Date().toISOString(),
@@ -186,8 +224,78 @@ export async function updateSessionStatus(sessionId: string, status: string, sub
   }
 }
 
+export async function clearSessionData(sessionId: string) {
+  const tables = ["student_responses", "student_question_mapping", "exam_results", "feedback"] as const;
+  for (const table of tables) {
+    const { error } = await supabaseAdmin.from(table).delete().eq("session_id", sessionId);
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+}
+
+export async function grantSessionReentry(payload: {
+  sessionId: string;
+  mode: "reset" | "resume";
+  reason?: string;
+  grantedBy?: string;
+  timeOverrideMinutes?: number | null;
+}) {
+  const { error } = await supabaseAdmin
+    .from("exam_sessions")
+    .update({
+      re_entry_allowed: true,
+      re_entry_type: payload.mode,
+      re_entry_reason: payload.reason ?? null,
+      re_entry_granted_by: payload.grantedBy ?? null,
+      re_entry_granted_at: new Date().toISOString(),
+      time_override_minutes: payload.timeOverrideMinutes ?? null
+    })
+    .eq("id", payload.sessionId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function activateReentrySession(payload: {
+  sessionId: string;
+  allocatedMinutes: number;
+  resetAnswers: boolean;
+  nextReentryCount: number;
+}) {
+  if (payload.resetAnswers) {
+    await clearSessionData(payload.sessionId);
+  }
+  const { error } = await supabaseAdmin
+    .from("exam_sessions")
+    .update({
+      status: "active",
+      submission_type: null,
+      submitted_at: null,
+      started_at: null,
+      violation_count: 0,
+      allocated_duration: payload.allocatedMinutes,
+      re_entry_allowed: false,
+      re_entry_count: payload.nextReentryCount
+    })
+    .eq("id", payload.sessionId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 export async function updateViolationCount(sessionId: string, count: number) {
   const { error } = await supabaseAdmin.from("exam_sessions").update({ violation_count: count }).eq("id", sessionId);
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function updateSessionMaxViolations(sessionId: string, maxViolations: number) {
+  const { error } = await supabaseAdmin
+    .from("exam_sessions")
+    .update({ max_violations: maxViolations })
+    .eq("id", sessionId);
   if (error) {
     throw new Error(error.message);
   }
@@ -378,6 +486,10 @@ export type ImportExamPayload = {
   fullscreenRequired?: boolean;
   calculatorEnabled?: boolean;
   enableShuffling?: boolean;
+  feedbackEnabled?: boolean;
+  feedbackMandatory?: boolean;
+  feedbackTemplate?: Record<string, unknown> | null;
+  unsavedAnswerWarning?: boolean;
 };
 
 type ExamInsertResult = {
@@ -408,11 +520,16 @@ export async function upsertExamWithQuestions(payload: ImportExamPayload): Promi
     marks_per_wrong: -1,
     marks_per_unattempted: 0,
     enable_shuffling: payload.enableShuffling ?? true,
-    max_violations: payload.maxViolations ?? 1,
+    max_violations: payload.maxViolations ?? 3,
     fullscreen_required: payload.fullscreenRequired ?? true,
     calculator_enabled: payload.calculatorEnabled ?? true,
     is_active: true,
-    scheduled_start_at: scheduledStart
+    scheduled_start_at: scheduledStart,
+    exit_password: null,
+    feedback_enabled: payload.feedbackEnabled ?? true,
+    feedback_mandatory: payload.feedbackMandatory ?? false,
+    feedback_template: payload.feedbackTemplate ?? null,
+    unsaved_answer_warning: payload.unsavedAnswerWarning ?? true
   };
 
   const insertResult = await supabaseAdmin.from("exams").insert(examRow);

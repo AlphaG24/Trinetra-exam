@@ -140,7 +140,8 @@ export async function POST(request: NextRequest) {
         submittedAt: new Date().toISOString(),
         examTitle: exam.title
       },
-      showFeedbackForm: true
+      showFeedbackForm: exam.feedback_enabled !== false,
+      feedbackMandatory: exam.feedback_mandatory === true
     });
     return response;
   } catch (error) {

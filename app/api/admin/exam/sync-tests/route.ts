@@ -15,7 +15,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const payload = (await request.json().catch(() => null)) as { testIds?: string[] } | null;
+    const payload = (await request.json().catch(() => null)) as {
+      testIds?: string[];
+      feedbackEnabled?: boolean;
+      feedbackMandatory?: boolean;
+      feedbackTemplate?: Record<string, unknown> | null;
+      unsavedAnswerWarning?: boolean;
+    } | null;
     const requestedIds = payload?.testIds?.filter(Boolean) ?? null;
     const tests = await getTests();
     const filteredTests = requestedIds?.length
@@ -33,6 +39,10 @@ export async function POST(request: NextRequest) {
         subject: test.subject,
         durationMinutes: test.durationMinutes,
         notes: test.notes,
+        feedbackEnabled: payload?.feedbackEnabled,
+        feedbackMandatory: payload?.feedbackMandatory,
+        feedbackTemplate: payload?.feedbackTemplate ?? null,
+        unsavedAnswerWarning: payload?.unsavedAnswerWarning,
         questions: test.questions.map((question) => ({
           type: question.type,
           prompt: question.prompt,

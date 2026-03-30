@@ -12,6 +12,10 @@ type ImportExamBody = {
   scheduledStart?: string;
   notes?: string;
   questions: Question[];
+  feedbackEnabled?: boolean;
+  feedbackMandatory?: boolean;
+  feedbackTemplate?: Record<string, unknown> | null;
+  unsavedAnswerWarning?: boolean;
 };
 
 async function requireAdmin(request: NextRequest) {
@@ -33,7 +37,11 @@ function normalizeExamPayload(value: ImportExamBody) {
     durationMinutes: value.durationMinutes,
     scheduledStart: value.scheduledStart,
     notes: value.notes,
-    questions: value.questions
+    questions: value.questions,
+    feedbackEnabled: value.feedbackEnabled,
+    feedbackMandatory: value.feedbackMandatory,
+    feedbackTemplate: value.feedbackTemplate ?? null,
+    unsavedAnswerWarning: value.unsavedAnswerWarning
   };
 }
 
