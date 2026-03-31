@@ -422,6 +422,16 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
   }
 
+  useEffect(() => {
+    if (!attemptsExamId || !authenticated) {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      void fetchExamAttempts(attemptsExamId);
+    }, 200);
+    return () => window.clearTimeout(timeout);
+  }, [attemptsExamId, authenticated]);
+
   async function submitReentry() {
     if (!reentryModal) {
       return;

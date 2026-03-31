@@ -20,29 +20,43 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const { data, error } = await supabaseAdmin
+    const baseSelect = [
+      "id",
+      "student_id",
+      "exam_id",
+      "status",
+      "submission_type",
+      "violation_count",
+      "started_at",
+      "submitted_at",
+      "allocated_duration",
+      "students (name, roll_number, email)",
+      "exam_results (marks_obtained, total_marks_possible, percentage)"
+    ].join(", ");
+
+    let { data, error } = await supabaseAdmin
       .from("exam_sessions")
       .select(
         [
-          "id",
-          "student_id",
-          "exam_id",
-          "status",
-          "submission_type",
-          "violation_count",
-          "started_at",
-          "submitted_at",
-          "allocated_duration",
+          baseSelect,
           "re_entry_allowed",
           "re_entry_count",
           "re_entry_type",
-          "time_override_minutes",
-          "students (name, roll_number, email)",
-          "exam_results (marks_obtained, total_marks_possible, percentage)"
+          "time_override_minutes"
         ].join(", ")
       )
       .eq("exam_id", examId)
       .order("started_at", { ascending: false });
+
+    if (error && /re_entry_|time_override_minutes/i.test(error.message)) {
+      const retry = await supabaseAdmin
+        .from("exam_sessions")
+        .select(baseSelect)
+        .eq("exam_id", examId)
+        .order("started_at", { ascending: false });
+      data = retry.data ?? [];
+      error = retry.error;
+    }
 
     if (error) {
       throw new Error(error.message);

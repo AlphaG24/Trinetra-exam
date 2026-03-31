@@ -535,6 +535,8 @@ export function PilotExam({ testId }: { testId: string }) {
   const [instructionReady, setInstructionReady] = useState(true);
   const [instructionAgreed, setInstructionAgreed] = useState(false);
   const [scheduleCountdown, setScheduleCountdown] = useState<number | null>(null);
+  const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+  const [autoSubmitComplete, setAutoSubmitComplete] = useState(false);
   const scheduleRef = useRef<number | null>(null);
   const [registerForm, setRegisterForm] = useState({
     fullName: "",
@@ -609,7 +611,7 @@ export function PilotExam({ testId }: { testId: string }) {
 
   const triggerViolation = useCallback(
     async (type: "fullscreen" | "blur" | "visibility" | "printscreen" | "other") => {
-      const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+      const secureStages = new Set(["countdown", "exam"]);
       if (!secureStages.has(stage) || violationBusyRef.current) {
         return;
       }
@@ -637,6 +639,7 @@ export function PilotExam({ testId }: { testId: string }) {
           autoSubmit: shouldSubmit
         });
         if (shouldSubmit) {
+          setAutoSubmitComplete(false);
           setSubmissionNotice("Your exam has been auto-submitted due to multiple violations.");
           window.setTimeout(() => submitRef.current?.("auto_violation"), 800);
         }
@@ -764,7 +767,7 @@ export function PilotExam({ testId }: { testId: string }) {
   }, [stage, exam?.id]);
 
   useEffect(() => {
-    const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+    const secureStages = new Set(["countdown", "exam"]);
     if (!secureStages.has(stage) || !exam?.fullscreen_required) {
       setFullscreenBlocked(null);
       setFullscreenOverlay(false);
@@ -838,7 +841,7 @@ export function PilotExam({ testId }: { testId: string }) {
   }, [stage]);
 
   useEffect(() => {
-    const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+    const secureStages = new Set(["countdown", "exam"]);
     if (!secureStages.has(stage)) {
       return;
     }
@@ -880,7 +883,7 @@ export function PilotExam({ testId }: { testId: string }) {
   }, [stage]);
 
   useEffect(() => {
-    const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+    const secureStages = new Set(["countdown", "exam"]);
     if (!secureStages.has(stage)) {
       return;
     }
@@ -895,7 +898,7 @@ export function PilotExam({ testId }: { testId: string }) {
   }, [stage]);
 
   useEffect(() => {
-    const secureStages = new Set(["countdown", "exam", "submitted", "feedback"]);
+    const secureStages = new Set(["countdown", "exam"]);
     if (!secureStages.has(stage)) {
       return;
     }
@@ -1333,6 +1336,9 @@ export function PilotExam({ testId }: { testId: string }) {
     if (busy) {
       return;
     }
+    if (mode.startsWith("auto_")) {
+      setAutoSubmitComplete(false);
+    }
     setBusy(true);
     updateTimeSpent(currentDisplayNumber);
     stopTimer();
@@ -1366,6 +1372,11 @@ export function PilotExam({ testId }: { testId: string }) {
         setStage("submitted");
       }
       setStatusMessage(null);
+      if (mode.startsWith("auto_")) {
+        setAutoSubmitComplete(true);
+      } else {
+        setViolationModal(null);
+      }
       clearExamStorage();
     } catch (error) {
       console.error("submit failed", error);
@@ -1983,6 +1994,66 @@ export function PilotExam({ testId }: { testId: string }) {
     };
   };
 
+  const renderSubmitSummary = () => {
+    const stats = computePaletteStats(questions, deferredResponses);
+    const remainingLabel = formatDuration(remainingSeconds ?? (exam?.duration_minutes ?? 0) * 60);
+    return (
+      <div className="modal-overlay">
+        <div className="modal-card submission-summary-card">
+          <div className="submission-summary-header">
+            <h3>Test Summary</h3>
+            <span className="summary-remaining">Remaining Time: {remainingLabel}</span>
+          </div>
+          <div className="summary-grid">
+            <div className="summary-row">
+              <span className="legend-box green" />
+              Answered
+              <strong>{stats.answered}</strong>
+            </div>
+            <div className="summary-row">
+              <span className="legend-box red" />
+              Not Answered
+              <strong>{stats.notAnswered}</strong>
+            </div>
+            <div className="summary-row">
+              <span className="legend-box neutral" />
+              Not Visited
+              <strong>{stats.notVisited}</strong>
+            </div>
+            <div className="summary-row">
+              <span className="legend-box orange" />
+              Mark for Review
+              <strong>{stats.marked}</strong>
+            </div>
+            <div className="summary-row">
+              <span className="legend-box purple" />
+              Answered &amp; Marked
+              <strong>{stats.answeredMarked}</strong>
+            </div>
+          </div>
+          <div className="summary-confirm">
+            <p>Are you sure you want to submit the test? No changes will be allowed after submission.</p>
+            <div className="button-row">
+              <button type="button" className="secondary-button" onClick={() => setSubmitConfirmOpen(false)}>
+                No
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setSubmitConfirmOpen(false);
+                  void handleSubmit("manual");
+                }}
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderExam = () => {
     if (!exam || !student) {
       return null;
@@ -2220,7 +2291,7 @@ export function PilotExam({ testId }: { testId: string }) {
                   {renderCalcKey("sin⁻¹", () => calculatorRef.current?.inputFunction("asin"))}
                   {renderCalcKey("cos⁻¹", () => calculatorRef.current?.inputFunction("acos"))}
                   {renderCalcKey("tan⁻¹", () => calculatorRef.current?.inputFunction("atan"))}
-                  {renderCalcKey("√x", () => calculatorRef.current?.inputUnaryTemplate("sqrt({x})"))}
+                  {renderCalcKey("y√x", () => calculatorRef.current?.inputUnaryTemplate("sqrt({x})"))}
                   {renderCalcKey("³√", () => calculatorRef.current?.inputUnaryTemplate("cbrt({x})"))}
                   {renderCalcKey("|x|", () => calculatorRef.current?.inputUnaryTemplate("abs({x})"))}
                   {renderCalcKey("0", () => calculatorRef.current?.inputDigit("0"))}
@@ -2256,7 +2327,7 @@ export function PilotExam({ testId }: { testId: string }) {
                 Save &amp; Next
               </button>
             ) : (
-              <button className="nav-button success-button" type="button" onClick={() => void handleSubmit("manual")}>
+              <button className="nav-button success-button" type="button" onClick={() => setSubmitConfirmOpen(true)}>
                 Submit Exam
               </button>
             )}
@@ -2402,6 +2473,7 @@ export function PilotExam({ testId }: { testId: string }) {
       {stage === "feedback" ? renderFeedback() : null}
       {stage === "done" ? renderDone() : null}
       {stage === "completed" ? renderCompleted() : null}
+      {submitConfirmOpen ? renderSubmitSummary() : null}
 
       {fullscreenBlocked ? (
         <div className="fullscreen-blocker">
@@ -2434,7 +2506,21 @@ export function PilotExam({ testId }: { testId: string }) {
             <p>{violationModal.message}</p>
             <p className="warning-text">Violations: {violationModal.count} / {violationModal.max}</p>
             {violationModal.autoSubmit ? (
-              <p className="warning-text">Your exam is being auto-submitted due to repeated violations.</p>
+              <div className="button-row">
+                {autoSubmitComplete ? (
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setViolationModal(null)}
+                  >
+                    Test submitted successfully
+                  </button>
+                ) : (
+                  <button type="button" className="primary-button" disabled>
+                    Auto-submitting...
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="button-row">
                 <button
@@ -2493,7 +2579,7 @@ export function PilotExam({ testId }: { testId: string }) {
               <strong>Power &amp; Root</strong>
               <ul className="plain-list">
                 <li>x²: Square, x³: Cube, xʸ: Power</li>
-                <li>√x: Square root, ³√: Cube root</li>
+                <li>y√x: Square root, ³√: Cube root</li>
                 <li>10ˣ and eˣ for exponential growth</li>
               </ul>
             </div>

@@ -17,11 +17,15 @@ Trinetra Exam Engine is a Next.js full-stack application with:
 
 ## Stack
 
-- `Next.js 15.5.12`
-- `React 19`
-- `TypeScript`
+- `Next.js 15.5.12` + `React 19` + `TypeScript`
 - Supabase PostgreSQL (LIVE EXAM storage) + local SQLite fallback for dev
-- cookie-based sessions
+- `@supabase/supabase-js` for client + admin data access
+- `pg` (PostgreSQL) for server-side pooling and persistence
+- `mathjs` for the GATE-style scientific calculator
+- `KaTeX` for math/LaTeX rendering in questions
+- `xlsx` for admin export to Excel
+- `pdf-parse` + `tesseract.js` present for optional document ingestion (currently disabled)
+- Cookie-based sessions
 - Render deployment via `render.yaml`
 
 ## Project Structure
@@ -34,6 +38,29 @@ Trinetra Exam Engine is a Next.js full-stack application with:
 - `supabase/`: schema SQL and live exam data migrations
 - `.env.example`: sample environment configuration
 - `render.yaml`: Render blueprint for web service + PostgreSQL
+
+## Architecture at a Glance
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    S[Student Portal]
+    A[Admin Portal]
+  end
+
+  S -->|Exam, autosave, submit| APP[Next.js App + API Routes]
+  A -->|Manage tests, LIVE EXAM, exports| APP
+
+  APP -->|Supabase Client| SB[(Supabase Postgres)]
+  APP -->|pg pool| PG[(Postgres via DATABASE_URL)]
+  APP -->|Fallback| SQ[(Local SQLite)]
+
+  APP -->|Email| RS[Resend API]
+```
+
+Notes:
+- If `DATABASE_URL` is set, the app uses Postgres (Supabase) via `pg`.
+- Without `DATABASE_URL`, the app falls back to local SQLite for development.
 
 ## Run Locally
 
