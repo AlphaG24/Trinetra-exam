@@ -37,6 +37,12 @@ export type ExamQuestionRow = {
   image_url: string | null;
 };
 
+type QuestionMappingRow = {
+  original_question_id: number;
+  shuffled_position: number;
+  option_order?: string[] | null;
+};
+
 export type ExamSessionRow = {
   id: string;
   student_id: string;
@@ -347,16 +353,27 @@ export async function insertAuditLog(payload: {
   }
 }
 
-export async function getMappings(sessionId: string) {
+export async function getMappings(sessionId: string): Promise<QuestionMappingRow[]> {
   const { data, error } = await supabaseAdmin
     .from("student_question_mapping")
-    .select("original_question_id, shuffled_position")
+    .select("original_question_id, shuffled_position, option_order")
     .eq("session_id", sessionId)
     .order("shuffled_position", { ascending: true });
   if (error) {
+    if (error.message.includes("option_order")) {
+      const fallback = await supabaseAdmin
+        .from("student_question_mapping")
+        .select("original_question_id, shuffled_position")
+        .eq("session_id", sessionId)
+        .order("shuffled_position", { ascending: true });
+      if (fallback.error) {
+        throw new Error(fallback.error.message);
+      }
+      return (fallback.data ?? []) as QuestionMappingRow[];
+    }
     throw new Error(error.message);
   }
-  return data ?? [];
+  return (data ?? []) as QuestionMappingRow[];
 }
 
 export async function upsertResponses(sessionId: string, responses: Array<{
@@ -438,8 +455,8 @@ export async function upsertExamResult(payload: {
   }
 }
 
-export function shuffleQuestions(questions: ExamQuestionRow[]) {
-  const result = [...questions];
+function shuffleArray<T>(items: T[]) {
+  const result = [...items];
   for (let i = result.length - 1; i > 0; i -= 1) {
     const rand = webcrypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     const j = Math.floor(rand * (i + 1));
@@ -448,18 +465,122 @@ export function shuffleQuestions(questions: ExamQuestionRow[]) {
   return result;
 }
 
+export function shuffleQuestions(questions: ExamQuestionRow[]) {
+  return shuffleArray(questions);
+}
+
+export function shuffleQuestionsBySection(questions: ExamQuestionRow[]) {
+  const sectionOrder: string[] = [];
+  const groups = new Map<string, ExamQuestionRow[]>();
+  for (const question of questions) {
+    const section = question.subject?.trim() || "General";
+    if (!groups.has(section)) {
+      groups.set(section, []);
+      sectionOrder.push(section);
+    }
+    groups.get(section)?.push(question);
+  }
+  const shuffled: ExamQuestionRow[] = [];
+  for (const section of sectionOrder) {
+    const items = groups.get(section) ?? [];
+    shuffled.push(...shuffleArray(items));
+  }
+  return shuffled;
+}
+
+export function buildOptionOrder(question: ExamQuestionRow) {
+  if (question.question_type === "numerical") {
+    return null;
+  }
+  const letters: string[] = [];
+  if (question.option_a) letters.push("A");
+  if (question.option_b) letters.push("B");
+  if (question.option_c) letters.push("C");
+  if (question.option_d) letters.push("D");
+  if (letters.length <= 1) {
+    return null;
+  }
+  return shuffleArray(letters);
+}
+
+export function applyOptionOrder(question: ExamQuestionRow, optionOrder?: string[] | null) {
+  if (!optionOrder || optionOrder.length === 0) {
+    return question;
+  }
+  const optionMap: Record<string, string | null> = {
+    A: question.option_a,
+    B: question.option_b,
+    C: question.option_c,
+    D: question.option_d
+  };
+  const [first, second, third, fourth] = optionOrder;
+  return {
+    ...question,
+    option_a: optionMap[first] ?? null,
+    option_b: optionMap[second] ?? null,
+    option_c: optionMap[third] ?? null,
+    option_d: optionMap[fourth] ?? null
+  };
+}
+
+export function mapSelectedOption(selectedOption: string | null, optionOrder?: string[] | null) {
+  if (!selectedOption || !optionOrder || optionOrder.length === 0) {
+    return selectedOption;
+  }
+  const trimmed = selectedOption.trim();
+  if (!/^[A-D](?:\s*,\s*[A-D])*$/.test(trimmed)) {
+    return selectedOption;
+  }
+  const parts = trimmed.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean);
+  const mapped = parts.map((letter) => {
+    const index = letter.charCodeAt(0) - 65;
+    return optionOrder[index] ?? letter;
+  });
+  const unique = Array.from(new Set(mapped));
+  return unique.sort().join(",");
+}
+
+export function mapSelectedOptionToDisplay(selectedOption: string | null, optionOrder?: string[] | null) {
+  if (!selectedOption || !optionOrder || optionOrder.length === 0) {
+    return selectedOption;
+  }
+  const trimmed = selectedOption.trim();
+  if (!/^[A-D](?:\s*,\s*[A-D])*$/.test(trimmed)) {
+    return selectedOption;
+  }
+  const parts = trimmed.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean);
+  const mapped = parts.map((letter) => {
+    const index = optionOrder.indexOf(letter);
+    return index === -1 ? letter : String.fromCharCode(65 + index);
+  });
+  const unique = Array.from(new Set(mapped));
+  return unique.sort().join(",");
+}
+
 export function buildSignature(questionIds: number[]) {
   return questionIds.slice(0, 5).join("-");
 }
 
-export async function storeShuffleMapping(sessionId: string, questionIds: number[]) {
-  const rows = questionIds.map((questionId, index) => ({
+export async function storeShuffleMapping(
+  sessionId: string,
+  mappings: Array<{ questionId: number; optionOrder?: string[] | null }>
+) {
+  const rows = mappings.map((mapping, index) => ({
     session_id: sessionId,
-    original_question_id: questionId,
-    shuffled_position: index + 1
+    original_question_id: mapping.questionId,
+    shuffled_position: index + 1,
+    option_order: mapping.optionOrder ?? null
   }));
   const { error } = await supabaseAdmin.from("student_question_mapping").insert(rows);
   if (error) {
+    if (error.message.includes("option_order")) {
+      const fallbackRows = rows.map(({ option_order, ...rest }) => rest);
+      const fallback = await supabaseAdmin.from("student_question_mapping").insert(fallbackRows);
+      if (fallback.error) {
+        throw new Error(fallback.error.message);
+      }
+      return;
+    }
     throw new Error(error.message);
   }
 }
@@ -468,6 +589,7 @@ type ImportQuestion = {
   type: "MCQ" | "MSQ" | "NAT";
   prompt: string;
   topic: string;
+  section?: string;
   marks: number;
   negativeMarks?: number;
   options?: string[];
@@ -574,7 +696,7 @@ export async function upsertExamWithQuestions(payload: ImportExamPayload): Promi
       option_d: options[3] ?? null,
       correct_option: normalizeCorrectOption(question.answer),
       difficulty: null,
-      subject: payload.subject,
+      subject: question.section?.trim() || payload.subject,
       topic: question.topic?.trim() || null,
       marks: Number.isFinite(question.marks) ? Number(question.marks) : 1,
       negative_marks: Number.isFinite(question.negativeMarks) ? Number(question.negativeMarks) : 0,

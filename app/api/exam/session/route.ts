@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EXAM_SESSION_COOKIE } from "@/lib/auth";
-import { fetchExam, fetchQuestions, fetchSessionByToken, fetchStudent, getMappings } from "@/lib/exam-supabase";
+import {
+  applyOptionOrder,
+  fetchExam,
+  fetchQuestions,
+  fetchSessionByToken,
+  fetchStudent,
+  getMappings,
+  mapSelectedOptionToDisplay
+} from "@/lib/exam-supabase";
 import { supabaseAdmin } from "@/lib/supabaseClient";
 
 export async function GET(request: NextRequest) {
@@ -30,12 +38,25 @@ export async function GET(request: NextRequest) {
     const questions = await fetchQuestions(session.exam_id);
     const questionMap = new Map(questions.map((question) => [question.id, question]));
     const ordered = mapping.length
-      ? mapping.map((row) => questionMap.get(row.original_question_id)).filter(Boolean)
+      ? mapping
+          .map((row) => {
+            const question = questionMap.get(row.original_question_id);
+            if (!question) return null;
+            return applyOptionOrder(question, row.option_order ?? null);
+          })
+          .filter(Boolean)
       : questions;
     const { data: responses } = await supabaseAdmin
       .from("student_responses")
       .select("question_id, selected_option, marked_for_review, time_spent, first_visited_at, answer_change_count")
       .eq("session_id", session.id);
+    const optionOrderByQuestion = new Map(
+      mapping.map((row) => [row.original_question_id, row.option_order ?? null])
+    );
+    const displayResponses = (responses ?? []).map((row) => ({
+      ...row,
+      selected_option: mapSelectedOptionToDisplay(row.selected_option ?? null, optionOrderByQuestion.get(row.question_id))
+    }));
 
     return NextResponse.json({
       status: "active",
@@ -43,7 +64,7 @@ export async function GET(request: NextRequest) {
       exam,
       session,
       mapping,
-      responses: responses ?? [],
+      responses: displayResponses,
       questions: (ordered as typeof questions).map((question, index) => ({
         id: question.id,
         displayNumber: index + 1,

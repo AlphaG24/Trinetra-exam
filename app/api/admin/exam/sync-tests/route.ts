@@ -47,6 +47,7 @@ export async function POST(request: NextRequest) {
           type: question.type,
           prompt: question.prompt,
           topic: question.topic,
+          section: question.section,
           marks: question.marks,
           options: question.options,
           answer: question.answer

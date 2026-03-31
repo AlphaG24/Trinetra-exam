@@ -94,6 +94,7 @@ create table if not exists public.student_question_mapping (
   session_id uuid references public.exam_sessions(id) on delete cascade,
   original_question_id integer references public.questions(id) on delete cascade,
   shuffled_position integer not null,
+  option_order text[],
   created_at timestamptz default now(),
   constraint sqm_unique_position unique (session_id, shuffled_position),
   constraint sqm_unique_question unique (session_id, original_question_id)
@@ -101,6 +102,9 @@ create table if not exists public.student_question_mapping (
 create index if not exists sqm_session_idx on public.student_question_mapping (session_id);
 create index if not exists sqm_question_idx on public.student_question_mapping (original_question_id);
 alter table public.student_question_mapping enable row level security;
+
+alter table public.student_question_mapping
+  add column if not exists option_order text[];
 
 -- TABLE 6: student_responses
 create table if not exists public.student_responses (

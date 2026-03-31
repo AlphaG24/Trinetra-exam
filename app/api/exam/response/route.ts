@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EXAM_SESSION_COOKIE } from "@/lib/auth";
-import { fetchSessionByToken, getMappings, insertAuditLog, upsertResponses } from "@/lib/exam-supabase";
+import {
+  fetchSessionByToken,
+  getMappings,
+  insertAuditLog,
+  mapSelectedOption,
+  upsertResponses
+} from "@/lib/exam-supabase";
 
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(EXAM_SESSION_COOKIE)?.value;
@@ -28,8 +34,9 @@ export async function POST(request: NextRequest) {
     }
 
     const mappingRows = await getMappings(session.id);
-    const map = new Map(mappingRows.map((row) => [row.shuffled_position, row.original_question_id]));
-    const questionId = map.get(payload.displayNumber);
+    const map = new Map(mappingRows.map((row) => [row.shuffled_position, row]));
+    const mapping = map.get(payload.displayNumber);
+    const questionId = mapping?.original_question_id;
     if (!questionId) {
       return NextResponse.json({ error: "Question mapping not found." }, { status: 400 });
     }
@@ -37,7 +44,7 @@ export async function POST(request: NextRequest) {
     await upsertResponses(session.id, [
       {
         questionId,
-        selectedOption: payload.selectedOption ?? null,
+        selectedOption: mapSelectedOption(payload.selectedOption ?? null, mapping?.option_order ?? null),
         markedForReview: payload.markedForReview ?? false,
         timeSpent: payload.timeSpent ?? 0,
         firstVisitedAt: payload.firstVisitedAt ?? null,

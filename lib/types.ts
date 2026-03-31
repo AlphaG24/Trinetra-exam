@@ -40,6 +40,7 @@ export type Question = {
   type: QuestionType;
   prompt: string;
   topic: string;
+  section?: string;
   marks: number;
   negativeMarks: number;
   options?: string[];

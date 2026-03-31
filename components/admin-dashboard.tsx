@@ -26,6 +26,7 @@ type AdminDashboardProps = {
 type ManualQuestionDraft = {
   prompt: string;
   topic: string;
+  section: string;
   type: Question["type"];
   marks: number;
   negativeMarks: number;
@@ -47,6 +48,12 @@ type JsonImportTest = {
   feedbackMandatory?: boolean;
   feedbackTemplate?: Record<string, unknown> | null;
   unsavedAnswerWarning?: boolean;
+};
+
+type SectionImport = {
+  section: string;
+  fileName: string;
+  questions: Question[];
 };
 
 type ReviewQuestionDraft = {
@@ -121,24 +128,6 @@ type SupabaseExam = {
   scheduled_start_at?: string | null;
 };
 
-type ExamAttempt = {
-  id: string;
-  studentId: string;
-  status: string;
-  submissionType: string | null;
-  violationCount: number;
-  startedAt: string | null;
-  submittedAt: string | null;
-  allocatedDuration: number | null;
-  reEntryAllowed: boolean;
-  reEntryCount: number;
-  reEntryType: string | null;
-  timeOverrideMinutes: number | null;
-  student?: { name: string; roll_number: string; email: string };
-  result?: { marksObtained: number | null; totalMarks: number | null; percentage: number | null } | null;
-  timeUsedSeconds: number;
-};
-
 type SeriesFormState = {
   title: string;
   subject: string;
@@ -179,6 +168,7 @@ function normalizeScheduledStart(value: string) {
 const initialDraft: ManualQuestionDraft = {
   prompt: "",
   topic: "",
+  section: "",
   type: "MCQ",
   marks: 2,
   negativeMarks: 0.67,
@@ -224,14 +214,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [tests, setTests] = useState(initialTests);
   const [commerce, setCommerce] = useState<CommerceOverview>(emptyCommerce);
   const [supabaseExams, setSupabaseExams] = useState<SupabaseExam[]>([]);
-  const [attemptsExamId, setAttemptsExamId] = useState("");
-  const [examAttempts, setExamAttempts] = useState<ExamAttempt[]>([]);
-  const [attemptsBusy, setAttemptsBusy] = useState(false);
-  const [reentryModal, setReentryModal] = useState<ExamAttempt | null>(null);
-  const [reentryMode, setReentryMode] = useState<"resume" | "reset">("resume");
-  const [reentryReason, setReentryReason] = useState("");
-  const [reentryOverride, setReentryOverride] = useState("");
-  const [reentryBusy, setReentryBusy] = useState(false);
   const [supabaseMessage, setSupabaseMessage] = useState<string | null>(null);
   const [supabaseBusy, setSupabaseBusy] = useState(false);
   const [supabaseSyncBusy, setSupabaseSyncBusy] = useState(false);
@@ -286,6 +268,10 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [jsonImportBatch, setJsonImportBatch] = useState<JsonImportTest[] | null>(null);
   const [jsonFileName, setJsonFileName] = useState<string | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
+  const [sectionImports, setSectionImports] = useState<SectionImport[]>([]);
+  const [sectionImportName, setSectionImportName] = useState("");
+  const [sectionImportMessage, setSectionImportMessage] = useState<string | null>(null);
+  const sectionJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -392,6 +378,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
   }
 
+
   const formatSeconds = (value: number) => {
     const total = Math.max(0, Math.floor(value));
     const hours = Math.floor(total / 3600);
@@ -400,76 +387,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     return [hours, minutes, seconds].map((unit) => String(unit).padStart(2, "0")).join(":");
   };
 
-  async function fetchExamAttempts(examId: string) {
-    if (!examId) {
-      setExamAttempts([]);
-      return;
-    }
-    setAttemptsBusy(true);
-    try {
-      const response = await fetch(`/api/admin/exam/attempts?examId=${encodeURIComponent(examId)}`, {
-        credentials: "include"
-      });
-      const payload = (await response.json()) as { attempts?: ExamAttempt[]; error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error ?? "Unable to load attempts.");
-      }
-      setExamAttempts(payload.attempts ?? []);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to load attempts.");
-    } finally {
-      setAttemptsBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!attemptsExamId || !authenticated) {
-      return;
-    }
-    const timeout = window.setTimeout(() => {
-      void fetchExamAttempts(attemptsExamId);
-    }, 200);
-    return () => window.clearTimeout(timeout);
-  }, [attemptsExamId, authenticated]);
-
-  async function submitReentry() {
-    if (!reentryModal) {
-      return;
-    }
-    setReentryBusy(true);
-    try {
-      const response = await fetch("/api/admin/exam/reentry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId: reentryModal.id,
-          mode: reentryMode,
-          reason: reentryReason.trim() || null,
-          timeOverrideMinutes: reentryOverride ? Number(reentryOverride) : null
-        })
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error ?? "Unable to grant re-entry.");
-      }
-      setExamAttempts((current) =>
-        current.map((attempt) =>
-          attempt.id === reentryModal.id
-            ? { ...attempt, reEntryAllowed: true, reEntryType: reentryMode, timeOverrideMinutes: reentryOverride ? Number(reentryOverride) : null }
-            : attempt
-        )
-      );
-      setMessage("Re-entry granted successfully.");
-      setReentryModal(null);
-      setReentryReason("");
-      setReentryOverride("");
-      setReentryMode("resume");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to grant re-entry.");
-    } finally {
-      setReentryBusy(false);
-    }
-  }
 
   async function refreshLiveExamSessions() {
     try {
@@ -543,6 +460,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       id: `manual-${Date.now()}`,
       prompt: draft.prompt.trim(),
       topic: draft.topic.trim(),
+      section: draft.section.trim() || form.subject,
       type: draft.type,
       marks: Number(draft.marks),
       negativeMarks: draft.type === "MCQ" ? Number(draft.negativeMarks) : 0,
@@ -619,11 +537,21 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     return "";
   }
 
-  function parseJsonQuestion(raw: Record<string, unknown>, index: number): Question {
+  function parseJsonQuestion(raw: Record<string, unknown>, index: number, sectionOverride?: string): Question {
     const rawType = String(raw.type ?? raw.questionType ?? raw.kind ?? raw.question_type ?? "").toUpperCase();
     const type = rawType === "MSQ" || rawType === "NAT" || rawType === "MCQ" ? rawType : "MCQ";
     const prompt = extractPrompt(raw).trim();
-    const topic = String(raw.topic ?? raw.subject ?? raw.section ?? "General").trim();
+    const topic = String(raw.topic ?? raw.topicName ?? raw.unit ?? raw.unit_name ?? "").trim();
+    const section = String(
+      sectionOverride ??
+      raw.section ??
+      raw.sectionTitle ??
+      raw.section_name ??
+      raw.subject ??
+      raw.subjectName ??
+      raw.topic_group ??
+      "General"
+    ).trim();
     if (!prompt) {
       throw new Error(`Question ${index + 1}: Missing prompt.`);
     }
@@ -684,6 +612,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       type,
       prompt,
       topic: topic || "General",
+      section: section || "General",
       marks: Number.isFinite(marks) ? marks : 1,
       negativeMarks: Number.isFinite(negativeMarks) ? negativeMarks : 0,
       options: type === "NAT" ? undefined : options,
@@ -733,12 +662,40 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
 
       const metaPayload = (payload.test_metadata ?? payload.meta ?? payload.metadata) as Record<string, unknown> | undefined;
 
+      if (Array.isArray(payload.sections)) {
+        const sectionItems = payload.sections as Array<Record<string, unknown>>;
+        const questions: Question[] = [];
+        sectionItems.forEach((section, sectionIndex) => {
+          const sectionTitle = String(section.title ?? section.name ?? section.section ?? `Section ${sectionIndex + 1}`).trim() || `Section ${sectionIndex + 1}`;
+          const rawQuestions = Array.isArray(section.questions) ? section.questions : [];
+          if (!rawQuestions.length) {
+            throw new Error(`Section ${sectionIndex + 1} (${sectionTitle}): Missing questions array.`);
+          }
+          rawQuestions.forEach((item, qIndex) => {
+            questions.push(parseJsonQuestion(item as Record<string, unknown>, qIndex, sectionTitle));
+          });
+        });
+        return { questions, meta: metaPayload ?? payload };
+      }
+
       if (Array.isArray(payload.tests)) {
         const tests = payload.tests.map((item, index) => {
           const rawTest = item as Record<string, unknown>;
-          const questions = Array.isArray(rawTest.questions)
-            ? rawTest.questions.map((question, qIndex) => parseJsonQuestion(question as Record<string, unknown>, qIndex))
-            : [];
+          let questions: Question[] = [];
+          if (Array.isArray(rawTest.sections)) {
+            (rawTest.sections as Array<Record<string, unknown>>).forEach((section, sectionIndex) => {
+              const sectionTitle = String(section.title ?? section.name ?? section.section ?? `Section ${sectionIndex + 1}`).trim() || `Section ${sectionIndex + 1}`;
+              const rawQuestions = Array.isArray(section.questions) ? section.questions : [];
+              if (!rawQuestions.length) {
+                throw new Error(`Test ${index + 1} (${rawTest.title ?? "Untitled"}): Section ${sectionIndex + 1} missing questions.`);
+              }
+              rawQuestions.forEach((question, qIndex) => {
+                questions.push(parseJsonQuestion(question as Record<string, unknown>, qIndex, sectionTitle));
+              });
+            });
+          } else if (Array.isArray(rawTest.questions)) {
+            questions = rawTest.questions.map((question, qIndex) => parseJsonQuestion(question as Record<string, unknown>, qIndex));
+          }
           if (!questions.length) {
             throw new Error(`Test ${index + 1}: Missing questions array.`);
           }
@@ -834,6 +791,61 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     }
   }
 
+  async function handleSectionJsonImport(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    const sectionName = sectionImportName.trim();
+    if (!sectionName) {
+      setSectionImportMessage("Please enter a section name before uploading.");
+      event.target.value = "";
+      return;
+    }
+
+    setSectionImportMessage(null);
+    try {
+      const text = await file.text();
+      const cleaned = text.replace(/^\uFEFF/, "");
+      const parsed = parseJsonQuestions(JSON.parse(cleaned));
+      let questions: Question[] | null = null;
+
+      if ("tests" in parsed && parsed.tests) {
+        if (parsed.tests.length !== 1) {
+          throw new Error("Section upload supports a single test JSON file.");
+        }
+        questions = parsed.tests[0].questions;
+      } else if ("questions" in parsed && parsed.questions.length) {
+        questions = parsed.questions;
+      }
+
+      if (!questions || !questions.length) {
+        throw new Error("No questions found in the section JSON file.");
+      }
+
+      const sectionQuestions = questions.map((question) => ({
+        ...question,
+        section: sectionName
+      }));
+
+      setSectionImports((current) => {
+        const filtered = current.filter((item) => item.section !== sectionName);
+        return [...filtered, { section: sectionName, fileName: file.name, questions: sectionQuestions }];
+      });
+      setSectionImportMessage(`Added ${sectionQuestions.length} questions to section "${sectionName}".`);
+      setSectionImportName("");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to read section JSON file.";
+      setSectionImportMessage(message);
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  function removeSectionImport(sectionName: string) {
+    setSectionImports((current) => current.filter((item) => item.section !== sectionName));
+  }
+
   async function createTestsFromJsonBatch() {
     if (!jsonImportBatch?.length) {
       return;
@@ -892,33 +904,49 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   async function createSupabaseExamsFromJson() {
     setSupabaseMessage(null);
 
-    const examsPayload = jsonImportBatch?.length
-      ? jsonImportBatch.map((item) => ({
-        title: item.title,
-        subject: item.subject,
-        durationMinutes: item.durationMinutes,
-        scheduledStart: normalizeScheduledStart(item.scheduledStart ?? ""),
-        notes: item.notes,
-        questions: item.questions,
-        feedbackEnabled: item.feedbackEnabled ?? form.feedbackEnabled,
-        feedbackMandatory: item.feedbackMandatory ?? form.feedbackMandatory,
-        feedbackTemplate: item.feedbackTemplate ?? null,
-        unsavedAnswerWarning: item.unsavedAnswerWarning ?? form.unsavedAnswerWarning
-      }))
-      : manualQuestions.length
-        ? [{
-          title: form.title.trim(),
-          subject: form.subject,
-          durationMinutes: form.durationMinutes,
-          scheduledStart: normalizeScheduledStart(form.scheduledStart ?? ""),
-          notes: form.notes,
-          questions: manualQuestions,
-          feedbackEnabled: form.feedbackEnabled,
-          feedbackMandatory: form.feedbackMandatory,
-          feedbackTemplate: null,
-          unsavedAnswerWarning: form.unsavedAnswerWarning
-        }]
-        : [];
+    const sectionQuestions = sectionImports.length
+      ? sectionImports.flatMap((section) => section.questions)
+      : [];
+    const examsPayload = sectionQuestions.length
+      ? [{
+        title: form.title.trim(),
+        subject: form.subject,
+        durationMinutes: form.durationMinutes,
+        scheduledStart: normalizeScheduledStart(form.scheduledStart ?? ""),
+        notes: form.notes,
+        questions: sectionQuestions,
+        feedbackEnabled: form.feedbackEnabled,
+        feedbackMandatory: form.feedbackMandatory,
+        feedbackTemplate: null,
+        unsavedAnswerWarning: form.unsavedAnswerWarning
+      }]
+      : jsonImportBatch?.length
+        ? jsonImportBatch.map((item) => ({
+          title: item.title,
+          subject: item.subject,
+          durationMinutes: item.durationMinutes,
+          scheduledStart: normalizeScheduledStart(item.scheduledStart ?? ""),
+          notes: item.notes,
+          questions: item.questions,
+          feedbackEnabled: item.feedbackEnabled ?? form.feedbackEnabled,
+          feedbackMandatory: item.feedbackMandatory ?? form.feedbackMandatory,
+          feedbackTemplate: item.feedbackTemplate ?? null,
+          unsavedAnswerWarning: item.unsavedAnswerWarning ?? form.unsavedAnswerWarning
+        }))
+        : manualQuestions.length
+          ? [{
+            title: form.title.trim(),
+            subject: form.subject,
+            durationMinutes: form.durationMinutes,
+            scheduledStart: normalizeScheduledStart(form.scheduledStart ?? ""),
+            notes: form.notes,
+            questions: manualQuestions,
+            feedbackEnabled: form.feedbackEnabled,
+            feedbackMandatory: form.feedbackMandatory,
+            feedbackTemplate: null,
+            unsavedAnswerWarning: form.unsavedAnswerWarning
+          }]
+          : [];
 
     if (!examsPayload.length) {
       setSupabaseMessage("Upload a JSON file or add questions before creating a LIVE EXAM.");
@@ -948,6 +976,8 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           ? `Imported ${createdCount} LIVE EXAM${createdCount > 1 ? "S" : ""}.`
           : "Imported LIVE EXAM."
       );
+      setSectionImports([]);
+      setSectionImportMessage(null);
       await refreshSupabaseExams();
     } catch (error) {
       setSupabaseMessage(error instanceof Error ? error.message : "Unable to import LIVE EXAMS.");
@@ -1531,11 +1561,56 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
                 onChange={handleJsonImport}
                 style={{ display: "none" }}
               />
+              <input
+                ref={sectionJsonInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleSectionJsonImport}
+                style={{ display: "none" }}
+              />
               <div className="button-row">
                 <button className="secondary-button" type="button" onClick={() => jsonInputRef.current?.click()}>
                   Choose JSON File
                 </button>
                 {jsonFileName ? <span className="chip">{jsonFileName}</span> : null}
+              </div>
+              <div className="section-import-card">
+                <strong>Section-wise JSON (GATE)</strong>
+                <p>Upload one JSON per section. Questions are shuffled inside each section only.</p>
+                <div className="two-column">
+                  <label>
+                    Section Name
+                    <input
+                      value={sectionImportName}
+                      onChange={(event) => setSectionImportName(event.target.value)}
+                      placeholder="General Aptitude / Core Subject"
+                    />
+                  </label>
+                  <label>
+                    Upload Section JSON
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      onClick={() => sectionJsonInputRef.current?.click()}
+                    >
+                      Add Section JSON
+                    </button>
+                  </label>
+                </div>
+                {sectionImports.length ? (
+                  <div className="section-import-list">
+                    {sectionImports.map((section) => (
+                      <div key={section.section} className="section-chip">
+                        <span>{section.section}</span>
+                        <span className="muted">{section.questions.length} questions • {section.fileName}</span>
+                        <button type="button" className="ghost-button" onClick={() => removeSectionImport(section.section)}>
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {sectionImportMessage ? <div className="alert-banner">{sectionImportMessage}</div> : null}
               </div>
               <label>
                 LIVE EXAM Title (optional override)
@@ -1565,6 +1640,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
             {supabaseMessage ? <div className={`alert-banner ${resolveAlertTone(supabaseMessage)}`}>{supabaseMessage}</div> : null}
             <div className="stack-form compact-form">
               <label>Question Text<textarea value={draft.prompt} onChange={(event) => setDraft((current) => ({ ...current, prompt: event.target.value }))} rows={3} /></label>
+              <label>Section<input value={draft.section} onChange={(event) => setDraft((current) => ({ ...current, section: event.target.value }))} placeholder="General Aptitude / Core Subject" /></label>
               <label>Topic<input value={draft.topic} onChange={(event) => setDraft((current) => ({ ...current, topic: event.target.value }))} /></label>
               <div className="two-column">
                 <label>Type<select value={draft.type} onChange={(event) => setDraft((current) => ({ ...current, type: event.target.value as Question["type"] }))}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label>
@@ -1575,7 +1651,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               <label>Correct Answer<input value={draft.answer} onChange={(event) => setDraft((current) => ({ ...current, answer: event.target.value }))} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label>
               <button className="secondary-button" type="button" onClick={addManualQuestion}>Add Question</button>
             </div>
-            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No questions added yet.</strong><p>Add questions here to create the test.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p><MathText text={question.prompt} /></p></div>)}</div>
+            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No questions added yet.</strong><p>Add questions here to create the test.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.section ?? form.subject} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p><MathText text={question.prompt} /></p></div>)}</div>
           </div>
         </div>
       </section>
@@ -1765,94 +1841,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         </article>
       </section>
 
-      <section className="panel motion-rise motion-delay-3">
-        <div className="panel-heading compact-heading">
-          <div>
-            <h3>Student Attempts & Re-entry</h3>
-            <p>Review completed attempts and grant re-entry when needed.</p>
-          </div>
-        </div>
-        <div className="stack-form">
-          <label>
-            Select LIVE EXAM
-            <select
-              value={attemptsExamId}
-              onChange={(event) => setAttemptsExamId(event.target.value)}
-            >
-              <option value="">Choose an exam</option>
-              {supabaseExams.map((exam) => (
-                <option key={exam.id} value={exam.id}>{exam.title}</option>
-              ))}
-            </select>
-          </label>
-          <div className="list-item-actions">
-            <button
-              className="secondary-button"
-              type="button"
-              onClick={() => void fetchExamAttempts(attemptsExamId)}
-              disabled={!attemptsExamId || attemptsBusy}
-            >
-              {attemptsBusy ? "Loading..." : "Load Attempts"}
-            </button>
-          </div>
-        </div>
-        <div className="list-stack">
-          {!attemptsExamId ? (
-            <div className="list-item">
-              <strong>Select a LIVE EXAM to view attempts.</strong>
-              <p>Use this panel to grant re-entry in resume or reset mode.</p>
-            </div>
-          ) : attemptsBusy ? (
-            <div className="list-item">
-              <strong>Loading attempts...</strong>
-              <p>Fetching student attempts for the selected exam.</p>
-            </div>
-          ) : examAttempts.length === 0 ? (
-            <div className="list-item">
-              <strong>No attempts found yet.</strong>
-              <p>Once students start the exam, attempts will show here.</p>
-            </div>
-          ) : (
-            examAttempts.map((attempt) => (
-              <div className="feature-card" key={attempt.id}>
-                <div className="list-item-header">
-                  <div>
-                    <strong>{attempt.student?.name ?? "Student"}</strong>
-                    <p>{attempt.student?.roll_number ?? "—"} | {attempt.student?.email ?? "—"}</p>
-                    <p>Status: {attempt.status} {attempt.submissionType ? `(${attempt.submissionType})` : ""}</p>
-                  </div>
-                  <div className="list-item-actions">
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      onClick={() => {
-                        setReentryModal(attempt);
-                        setReentryMode("resume");
-                        setReentryReason("");
-                        setReentryOverride("");
-                      }}
-                      disabled={attempt.reEntryAllowed}
-                    >
-                      {attempt.reEntryAllowed ? "Re-entry Granted" : "Allow Re-entry"}
-                    </button>
-                  </div>
-                </div>
-                <div className="badge-row">
-                  <span className="chip">Violations: {attempt.violationCount}</span>
-                  <span className="chip">Time Used: {formatSeconds(attempt.timeUsedSeconds)}</span>
-                  <span className="chip">Re-entry Count: {attempt.reEntryCount}</span>
-                </div>
-                <p>
-                  Score: {attempt.result?.marksObtained ?? "—"} / {attempt.result?.totalMarks ?? "—"}
-                  {attempt.result?.percentage !== null && attempt.result?.percentage !== undefined
-                    ? ` (${Number(attempt.result?.percentage).toFixed(2)}%)`
-                    : ""}
-                </p>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
 
       <section className="panel motion-rise motion-delay-3">
         <div className="panel-heading compact-heading">
@@ -1927,64 +1915,6 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
           )}
         </div>
       </section>
-      {reentryModal ? (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <h3>Allow Re-entry</h3>
-            <p>
-              Grant re-entry for <strong>{reentryModal.student?.name ?? "Student"}</strong> (
-              {reentryModal.student?.roll_number ?? "—"}).
-            </p>
-            <div className="check-grid">
-              <label className="toggle-card">
-                <input
-                  type="radio"
-                  name="reentryMode"
-                  checked={reentryMode === "resume"}
-                  onChange={() => setReentryMode("resume")}
-                />
-                <span>Resume attempt (keep answers)</span>
-              </label>
-              <label className="toggle-card">
-                <input
-                  type="radio"
-                  name="reentryMode"
-                  checked={reentryMode === "reset"}
-                  onChange={() => setReentryMode("reset")}
-                />
-                <span>Reset attempt (clear answers)</span>
-              </label>
-            </div>
-            <label>
-              Remaining Time Override (minutes)
-              <input
-                type="number"
-                min={1}
-                value={reentryOverride}
-                onChange={(event) => setReentryOverride(event.target.value)}
-                placeholder="Leave blank to use remaining time"
-              />
-            </label>
-            <label>
-              Reason for re-entry
-              <textarea
-                rows={3}
-                value={reentryReason}
-                onChange={(event) => setReentryReason(event.target.value)}
-                placeholder="Optional reason (logged in audit)"
-              />
-            </label>
-            <div className="button-row">
-              <button className="ghost-button" type="button" onClick={() => setReentryModal(null)}>
-                Cancel
-              </button>
-              <button className="primary-button" type="button" onClick={() => void submitReentry()} disabled={reentryBusy}>
-                {reentryBusy ? "Granting..." : "Allow Re-entry"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

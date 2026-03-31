@@ -527,7 +527,7 @@ export function PilotExam({ testId }: { testId: string }) {
   const [draftSelections, setDraftSelections] = useState<Record<number, string | string[] | null>>({});
   const [timerAlert, setTimerAlert] = useState<string | null>(null);
   const [submissionNotice, setSubmissionNotice] = useState<string | null>(null);
-  const [isOnline, setIsOnline] = useState(typeof navigator !== "undefined" ? navigator.onLine : true);
+  const [isOnline, setIsOnline] = useState(true);
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [submissionDetails, setSubmissionDetails] = useState<SubmissionDetails | null>(null);
@@ -537,13 +537,19 @@ export function PilotExam({ testId }: { testId: string }) {
   const [scheduleCountdown, setScheduleCountdown] = useState<number | null>(null);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [autoSubmitComplete, setAutoSubmitComplete] = useState(false);
+  const [violationCountdown, setViolationCountdown] = useState<number | null>(null);
+  const [sectionSwitchOpen, setSectionSwitchOpen] = useState(false);
+  const [pendingSectionIndex, setPendingSectionIndex] = useState<number | null>(null);
+  const [pendingSectionLabel, setPendingSectionLabel] = useState<string | null>(null);
+  const [sectionInfoOpen, setSectionInfoOpen] = useState(false);
+  const [sectionInfoLabel, setSectionInfoLabel] = useState<string | null>(null);
   const scheduleRef = useRef<number | null>(null);
   const [registerForm, setRegisterForm] = useState({
     fullName: "",
     rollNumber: "",
     email: "",
-    branch: "",
-    section: ""
+    branch: "CSE",
+    section: "A"
   });
   const [feedback, setFeedback] = useState<FeedbackState>({
     difficulty: 0,
@@ -564,6 +570,7 @@ export function PilotExam({ testId }: { testId: string }) {
   const [calculatorPosition, setCalculatorPosition] = useState<{ x: number; y: number } | null>(null);
   const [, startTransition] = useTransition();
   const [busy, setBusy] = useState(false);
+  const [mounted, setMounted] = useState(false);
 
   const timerRef = useRef<number | null>(null);
   const currentQuestionStartRef = useRef<number | null>(null);
@@ -575,12 +582,16 @@ export function PilotExam({ testId }: { testId: string }) {
   const autoSaveRef = useRef<number | null>(null);
   const wasFullscreenRef = useRef(false);
   const violationBusyRef = useRef(false);
+  const violationTimerRef = useRef<number | null>(null);
   const submitRef = useRef<(mode: string) => void>(() => {});
   const calculatorDragRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
 
   const currentQuestion = questions[currentIndex];
   const currentDisplayNumber = currentQuestion?.displayNumber ?? 1;
   const deferredResponses = useDeferredValue(responses);
+  const sectionLabels = getSectionLabels(questions);
+  const hasSections = sectionLabels.length > 1;
+  const resolvedSectionLabel = activeSection ?? (sectionLabels[0] ?? "General");
 
   const buildViolationMessage = useCallback((type: string, count: number, max: number) => {
     const base = `Violation ${count} of ${max}`;
@@ -652,6 +663,37 @@ export function PilotExam({ testId }: { testId: string }) {
     [buildViolationMessage, currentDisplayNumber, stage]
   );
 
+  const clearViolationCountdown = useCallback(() => {
+    if (violationTimerRef.current) {
+      window.clearInterval(violationTimerRef.current);
+      violationTimerRef.current = null;
+    }
+    setViolationCountdown(null);
+  }, []);
+
+  useEffect(() => {
+    clearViolationCountdown();
+    if (!violationModal || violationModal.autoSubmit) {
+      return;
+    }
+    let remaining = 15;
+    setViolationCountdown(remaining);
+    violationTimerRef.current = window.setInterval(() => {
+      remaining -= 1;
+      setViolationCountdown(remaining);
+      if (remaining <= 0) {
+        clearViolationCountdown();
+        setAutoSubmitComplete(false);
+        setSubmissionNotice("Your exam has been auto-submitted due to a security violation.");
+        setViolationModal((current) => (current ? { ...current, autoSubmit: true } : current));
+        submitRef.current?.("auto_violation");
+      }
+    }, 1000);
+    return () => {
+      clearViolationCountdown();
+    };
+  }, [clearViolationCountdown, violationModal]);
+
   const allowKeyboardInput = useCallback(
     (event: KeyboardEvent, currentStage: Stage) => {
       const target = event.target as HTMLElement | null;
@@ -691,6 +733,10 @@ export function PilotExam({ testId }: { testId: string }) {
   useEffect(() => {
     responsesRef.current = responses;
   }, [responses]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -921,6 +967,7 @@ export function PilotExam({ testId }: { testId: string }) {
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
@@ -945,7 +992,7 @@ export function PilotExam({ testId }: { testId: string }) {
       window.setTimeout(() => {
         void handleAutoSave();
       }, jitter);
-    }, 30000);
+    }, 60000);
     return () => {
       if (autoSaveRef.current) {
         window.clearInterval(autoSaveRef.current);
@@ -1198,8 +1245,10 @@ export function PilotExam({ testId }: { testId: string }) {
     }
     updateTimeSpent(currentDisplayNumber);
     discardDraftSelection(currentDisplayNumber);
+    const targetSection = questions[index]?.subject?.trim() || "General";
     startTransition(() => {
       setCurrentIndex(index);
+      setActiveSection(targetSection);
       updateResponse(questions[index].displayNumber, (current) => ({
         ...current,
         visited: true,
@@ -1245,7 +1294,19 @@ export function PilotExam({ testId }: { testId: string }) {
     if (!saved) {
       return;
     }
-    moveToQuestion(currentIndex + 1);
+    const nextIndex = currentIndex + 1;
+    if (nextIndex >= questions.length) {
+      return;
+    }
+    const currentSection = questions[currentIndex]?.subject?.trim() || "General";
+    const nextSection = questions[nextIndex]?.subject?.trim() || "General";
+    if (currentSection !== nextSection) {
+      setPendingSectionIndex(nextIndex);
+      setPendingSectionLabel(nextSection);
+      setSectionSwitchOpen(true);
+      return;
+    }
+    moveToQuestion(nextIndex);
   };
 
   const handleSaveAndMarkReview = () => {
@@ -1280,6 +1341,15 @@ export function PilotExam({ testId }: { testId: string }) {
         }));
       });
     }
+  };
+
+  const handleSectionSwitchDecision = (action: "switch" | "stay") => {
+    if (action === "switch" && typeof pendingSectionIndex === "number") {
+      moveToQuestion(pendingSectionIndex);
+    }
+    setSectionSwitchOpen(false);
+    setPendingSectionIndex(null);
+    setPendingSectionLabel(null);
   };
 
   const persistResponse = async (displayNumber: number, override?: ResponseState) => {
@@ -1545,12 +1615,6 @@ export function PilotExam({ testId }: { testId: string }) {
     if (!instructionAgreed || !instructionReady) {
       return;
     }
-    const confirmed = window.confirm(
-      "Once you click OK: Your exam timer starts immediately. You cannot go back to instructions. You cannot pause the exam. Are you ready?"
-    );
-    if (!confirmed) {
-      return;
-    }
     const fullscreenReady = await ensureFullscreen();
     if (!fullscreenReady) {
       return;
@@ -1701,7 +1765,7 @@ export function PilotExam({ testId }: { testId: string }) {
       <div className="panel-heading compact-heading">
         <div>
           <h2>Exam Registration</h2>
-          <p>Fill the required fields before accessing the exam. All fields are mandatory.</p>
+          <p>Fill the required fields to begin your exam. All fields are mandatory.</p>
         </div>
       </div>
       <form className="stack-form" onSubmit={handleRegister}>
@@ -1719,11 +1783,17 @@ export function PilotExam({ testId }: { testId: string }) {
         </label>
         <label>
           Branch / Department
-          <input value={registerForm.branch} onChange={(event) => setRegisterForm((current) => ({ ...current, branch: event.target.value }))} required />
+          <select value={registerForm.branch} onChange={(event) => setRegisterForm((current) => ({ ...current, branch: event.target.value }))} required>
+            <option value="CSE">CSE</option>
+            <option value="AI/ML">AI/ML</option>
+          </select>
         </label>
         <label>
           Section
-          <input value={registerForm.section} onChange={(event) => setRegisterForm((current) => ({ ...current, section: event.target.value }))} required />
+          <select value={registerForm.section} onChange={(event) => setRegisterForm((current) => ({ ...current, section: event.target.value }))} required>
+            <option value="A">A</option>
+            <option value="B">B</option>
+          </select>
         </label>
         <button className="primary-button" type="submit" disabled={busy}>
           {busy ? "Registering..." : "Continue to Instructions"}
@@ -1758,8 +1828,8 @@ export function PilotExam({ testId }: { testId: string }) {
       <section className="panel exam-gate-panel instruction-shell">
         <div className="panel-heading compact-heading">
           <div>
-            <h2>GATE-Style Examination Instructions</h2>
-            <p>Please read the complete instructions carefully before starting the exam.</p>
+            <h2>Exam Instructions</h2>
+            <p>Please read all instructions carefully before starting the exam.</p>
           </div>
         </div>
         <div className="instruction-scroll">
@@ -1824,9 +1894,9 @@ export function PilotExam({ testId }: { testId: string }) {
             <div className="palette-legend">
               <span><span className="legend-square neutral" /> Not Visited</span>
               <span><span className="legend-square green" /> Answered</span>
-              <span><span className="legend-square orange" /> Marked for Review</span>
+              <span><span className="legend-square purple" /> Marked for Review (not answered)</span>
               <span><span className="legend-square red" /> Not Answered</span>
-              <span><span className="legend-square purple" /> Answered and Marked</span>
+              <span><span className="legend-square answered-marked" /> Answered &amp; Marked (will be evaluated)</span>
             </div>
             <div className="instruction-grid">
               <div className="instruction-card">
@@ -2021,12 +2091,12 @@ export function PilotExam({ testId }: { testId: string }) {
               <strong>{stats.notVisited}</strong>
             </div>
             <div className="summary-row">
-              <span className="legend-box orange" />
+              <span className="legend-box purple" />
               Mark for Review
               <strong>{stats.marked}</strong>
             </div>
             <div className="summary-row">
-              <span className="legend-box purple" />
+              <span className="legend-box answered-marked" />
               Answered &amp; Marked
               <strong>{stats.answeredMarked}</strong>
             </div>
@@ -2059,46 +2129,81 @@ export function PilotExam({ testId }: { testId: string }) {
       return null;
     }
     const paletteStats = computePaletteStats(questions, deferredResponses);
-    const sectionLabels = getSectionLabels(questions);
-    const useSections = sectionLabels.length > 1;
-    const activeLabel = activeSection ?? (useSections ? sectionLabels[0] : null);
+    const useSections = hasSections;
+    const activeLabel = resolvedSectionLabel;
     const visibleQuestions = useSections && activeLabel
       ? questions.filter((question) => (question.subject?.trim() || "General") === activeLabel)
       : questions;
     const questionIndexMap = new Map(questions.map((question, index) => [question.id, index]));
+    const negativeMarksLabel = (question?: ExamQuestion | null) => {
+      if (!question) {
+        return "0";
+      }
+      if (question.question_type !== "mcq") {
+        return "0";
+      }
+      if (question.marks === 1) {
+        return "1/3";
+      }
+      if (question.marks === 2) {
+        return "2/3";
+      }
+      return (question.marks / 3).toFixed(2);
+    };
     return (
       <section className="exam-gate">
-          <div className="exam-topbar">
-          <div>
-            <strong>Student Name:</strong> {student.name} | <strong>Roll No:</strong> {student.roll_number}
+        <div className="gate-header">
+          <div className="gate-header-left">
+            <div className="gate-exam-chip">
+              <span>{exam.title}</span>
+            </div>
+            <div className="gate-sections">
+              <span className="sections-label">Sections</span>
+              <div className="section-tabs">
+                {(useSections ? sectionLabels : ["General"]).map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`section-tab${activeLabel === label ? " active" : ""}`}
+                    onClick={() => setActiveSection(label)}
+                  >
+                    <span className="section-tab-label">{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="topbar-actions">
-            <div className={`timer-chip${remainingSeconds !== null && remainingSeconds <= 60 ? " timer-chip-critical" : ""}`}>
-              Time Remaining: {formatDuration(remainingSeconds ?? exam.duration_minutes * 60)}
+          <div className="gate-header-right">
+            <div
+              className={`timer-chip${remainingSeconds !== null && remainingSeconds <= 60 ? " timer-chip-critical" : ""}`}
+              suppressHydrationWarning
+            >
+              Time Left : {mounted ? formatDuration(remainingSeconds ?? exam.duration_minutes * 60) : "--:--"}
             </div>
             {exam.calculator_enabled ? (
-              <button
-                className="calculator-toggle"
-                type="button"
-                onClick={handleCalculatorToggle}
-              >
+              <button className="calc-icon-button" type="button" onClick={handleCalculatorToggle} aria-label="Calculator">
                 <span className="calc-icon" aria-hidden="true" />
-                <span>{calculatorOpen ? "Hide Calculator" : "Calculator"}</span>
               </button>
             ) : null}
+            <div className="student-chip">
+              <span className="avatar-dot" />
+              <span>{student.name}</span>
+            </div>
           </div>
         </div>
 
         <div className="exam-layout gate-layout">
           <main className="exam-panel gate-panel question-panel">
-            <div className="panel-heading compact-heading">
+            <div className="gate-question-meta">
+              <span>Question Type: {currentQuestion?.question_type?.toUpperCase() ?? "MCQ"}</span>
+              <span>
+                Marks for correct answer: {currentQuestion?.marks ?? 0} | Negative Marks: {negativeMarksLabel(currentQuestion)}
+              </span>
+            </div>
+            <div className="panel-heading compact-heading gate-question-heading">
               <div>
-                <h3>Question {currentQuestion?.displayNumber}</h3>
+                <h3>Question No. {currentQuestion?.displayNumber}</h3>
                 <p>{currentQuestion?.subject ?? "General"} {currentQuestion?.topic ? `| ${currentQuestion?.topic}` : ""}</p>
-              </div>
-              <div className="chip-list">
-                <span className="chip">{currentQuestion?.question_type?.toUpperCase()}</span>
-                <span className="chip">Marks: {currentQuestion?.marks}</span>
               </div>
             </div>
             {currentQuestion?.image_url ? (
@@ -2120,21 +2225,18 @@ export function PilotExam({ testId }: { testId: string }) {
                 <h3>Question Palette</h3>
                 <p>Click a number to jump to a question.</p>
               </div>
+              <button
+                type="button"
+                className="section-info-btn"
+                onClick={() => {
+                  setSectionInfoLabel(activeLabel);
+                  setSectionInfoOpen(true);
+                }}
+                aria-label="Question palette legend"
+              >
+                i
+              </button>
             </div>
-            {useSections ? (
-              <div className="palette-tabs">
-                {sectionLabels.map((label) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`chip ${activeLabel === label ? "chip-active" : ""}`}
-                    onClick={() => setActiveSection(label)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
             <div className="palette-grid">
               {visibleQuestions.map((question) => {
                 const state = deferredResponses[question.displayNumber];
@@ -2164,19 +2266,27 @@ export function PilotExam({ testId }: { testId: string }) {
                 );
               })}
             </div>
-            <div className="legend gate-legend">
-              <span><span className="legend-box neutral" /> Not Visited</span>
-              <span><span className="legend-box green" /> Answered</span>
-              <span><span className="legend-box orange" /> Marked</span>
-              <span><span className="legend-box red" /> Not Answered</span>
-              <span><span className="legend-box purple" /> Answered and Marked</span>
-            </div>
-            <div className="palette-summary">
-              <span>Answered: {paletteStats.answered}</span>
-              <span>Not Answered: {paletteStats.notAnswered}</span>
-              <span>Marked: {paletteStats.marked}</span>
-              <span>Answered & Marked: {paletteStats.answeredMarked}</span>
-              <span>Not Visited: {paletteStats.notVisited}</span>
+            <div className="palette-status-grid">
+              <div className="status-pill answered">
+                <strong>{paletteStats.answered}</strong>
+                <span>Answered</span>
+              </div>
+              <div className="status-pill not-answered">
+                <strong>{paletteStats.notAnswered}</strong>
+                <span>Not Answered</span>
+              </div>
+              <div className="status-pill not-visited">
+                <strong>{paletteStats.notVisited}</strong>
+                <span>Not Visited</span>
+              </div>
+              <div className="status-pill marked">
+                <strong>{paletteStats.marked}</strong>
+                <span>Marked for Review</span>
+              </div>
+              <div className="status-pill answered-marked">
+                <strong>{paletteStats.answeredMarked}</strong>
+                <span>Answered &amp; Marked</span>
+              </div>
             </div>
           </aside>
         </div>
@@ -2306,28 +2416,23 @@ export function PilotExam({ testId }: { testId: string }) {
 
         <div className="exam-actions-bar">
           <div className="nav-left">
-            <button className="nav-button secondary-button" type="button" onClick={() => moveToQuestion(currentIndex - 1)}>
-              Previous
-            </button>
-          </div>
-          <div className="nav-center">
-            <button className="nav-button ghost-button" type="button" onClick={handleClearResponse}>
-              Clear Response
-            </button>
-            <button className="nav-button warning-button" type="button" onClick={() => handleSaveAndNext(true)}>
+            <button className="nav-button review-button" type="button" onClick={() => handleSaveAndNext(true)}>
               Mark for Review &amp; Next
             </button>
-            <button className="nav-button ghost-button" type="button" onClick={() => handleSaveAndMarkReview()}>
-              Save &amp; Mark for Review
+            <button className="nav-button clear-button" type="button" onClick={handleClearResponse}>
+              Clear Response
             </button>
           </div>
           <div className="nav-right">
+            <button className="nav-button prev-button" type="button" onClick={() => moveToQuestion(currentIndex - 1)}>
+              Previous
+            </button>
             {currentIndex < questions.length - 1 ? (
-              <button className="nav-button primary-button" type="button" onClick={() => handleSaveAndNext(false)}>
+              <button className="nav-button save-button" type="button" onClick={() => handleSaveAndNext(false)}>
                 Save &amp; Next
               </button>
             ) : (
-              <button className="nav-button success-button" type="button" onClick={() => setSubmitConfirmOpen(true)}>
+              <button className="nav-button submit-button" type="button" onClick={() => setSubmitConfirmOpen(true)}>
                 Submit Exam
               </button>
             )}
@@ -2440,6 +2545,12 @@ export function PilotExam({ testId }: { testId: string }) {
     </section>
   );
 
+  const infoSectionLabel = sectionInfoLabel ?? resolvedSectionLabel;
+  const infoQuestions = hasSections
+    ? questions.filter((question) => (question.subject?.trim() || "General") === infoSectionLabel)
+    : questions;
+  const infoStats = computePaletteStats(infoQuestions, deferredResponses);
+
   const shellClass = `exam-shell gate-shell${stage === "exam" && calculatorOpen ? " calc-open" : ""}`;
 
   return (
@@ -2505,6 +2616,9 @@ export function PilotExam({ testId }: { testId: string }) {
             <h3>{violationModal.title}</h3>
             <p>{violationModal.message}</p>
             <p className="warning-text">Violations: {violationModal.count} / {violationModal.max}</p>
+            {!violationModal.autoSubmit ? (
+              <p className="warning-text">Auto-submit in {violationCountdown ?? 15}s if you do not return to fullscreen.</p>
+            ) : null}
             {violationModal.autoSubmit ? (
               <div className="button-row">
                 {autoSubmitComplete ? (
@@ -2528,6 +2642,7 @@ export function PilotExam({ testId }: { testId: string }) {
                   className="primary-button"
                   onClick={() => {
                     setViolationModal(null);
+                    clearViolationCountdown();
                     if (violationModal.requiresFullscreen) {
                       void ensureFullscreen();
                     }
@@ -2555,6 +2670,81 @@ export function PilotExam({ testId }: { testId: string }) {
               </button>
               <button type="button" className="ghost-button" onClick={() => handleUnsavedDecision("cancel")}>
                 Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {sectionSwitchOpen ? (
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <h3>Switch Section</h3>
+            <p>
+              You have reached the last question of this section. Do you want to switch
+              to <strong>{pendingSectionLabel ?? "the next section"}</strong> now?
+            </p>
+            <div className="button-row">
+              <button type="button" className="secondary-button" onClick={() => handleSectionSwitchDecision("switch")}>
+                Switch Section
+              </button>
+              <button type="button" className="ghost-button" onClick={() => handleSectionSwitchDecision("stay")}>
+                Stay Here
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {sectionInfoOpen ? (
+        <div className="modal-overlay">
+          <div className="modal-card gate-legend-modal">
+            <h3>{infoSectionLabel}</h3>
+            <div className="gate-legend-list">
+              <div className="gate-legend-item">
+                <span className="gate-status-icon not-visited">{infoStats.notVisited}</span>
+                <div>
+                  <strong>Not Visited</strong>
+                  <p>You have not visited the question yet.</p>
+                </div>
+              </div>
+              <div className="gate-legend-item">
+                <span className="gate-status-icon not-answered">{infoStats.notAnswered}</span>
+                <div>
+                  <strong>Not Answered</strong>
+                  <p>You have visited but not answered the question.</p>
+                </div>
+              </div>
+              <div className="gate-legend-item">
+                <span className="gate-status-icon answered">{infoStats.answered}</span>
+                <div>
+                  <strong>Answered</strong>
+                  <p>This will be evaluated.</p>
+                </div>
+              </div>
+              <div className="gate-legend-item">
+                <span className="gate-status-icon marked">{infoStats.marked}</span>
+                <div>
+                  <strong>Marked for Review</strong>
+                  <p>You have NOT answered but marked it for review.</p>
+                </div>
+              </div>
+              <div className="gate-legend-item">
+                <span className="gate-status-icon answered-marked">{infoStats.answeredMarked}</span>
+                <div>
+                  <strong>Answered &amp; Marked for Review</strong>
+                  <p>This will also be evaluated.</p>
+                </div>
+              </div>
+            </div>
+            <div className="button-row">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setSectionInfoOpen(false);
+                  setSectionInfoLabel(null);
+                }}
+              >
+                Close
               </button>
             </div>
           </div>

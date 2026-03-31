@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { EXAM_SESSION_COOKIE } from "@/lib/auth";
 import {
   buildSignature,
+  buildOptionOrder,
+  applyOptionOrder,
   fetchExam,
   fetchQuestions,
   fetchSessionByToken,
   getMappings,
   insertAuditLog,
-  shuffleQuestions,
+  shuffleQuestionsBySection,
   storeShuffleMapping,
   updateSessionStart
 } from "@/lib/exam-supabase";
@@ -40,10 +42,14 @@ export async function POST(request: NextRequest) {
     if (existing.length) {
       const questionMap = new Map(questions.map((question) => [question.id, question]));
       orderedQuestions = existing
-        .map((row) => questionMap.get(row.original_question_id))
+        .map((row) => {
+          const question = questionMap.get(row.original_question_id);
+          if (!question) return null;
+          return applyOptionOrder(question, row.option_order ?? null);
+        })
         .filter(Boolean) as typeof questions;
     } else {
-      let shuffled = shuffleQuestions(questions);
+      let shuffled = shuffleQuestionsBySection(questions);
       let signature = buildSignature(shuffled.map((q) => q.id));
       let attempts = 0;
       while (attempts < 4) {
@@ -55,19 +61,26 @@ export async function POST(request: NextRequest) {
         if (!data || data.length === 0) {
           break;
         }
-        shuffled = shuffleQuestions(questions);
+        shuffled = shuffleQuestionsBySection(questions);
         signature = buildSignature(shuffled.map((q) => q.id));
         attempts += 1;
       }
 
-      await storeShuffleMapping(session.id, shuffled.map((q) => q.id));
+      const mappings = shuffled.map((question) => ({
+        questionId: question.id,
+        optionOrder: buildOptionOrder(question)
+      }));
+      await storeShuffleMapping(session.id, mappings);
       await insertAuditLog({
         studentId: session.student_id,
         sessionId: session.id,
         actionType: "shuffle_signature",
         actionDetails: { exam_id: exam.id, signature, preview: shuffled.slice(0, 5).map((q) => q.id) }
       });
-      orderedQuestions = shuffled;
+      orderedQuestions = shuffled.map((question) => {
+        const mapping = mappings.find((item) => item.questionId === question.id);
+        return applyOptionOrder(question, mapping?.optionOrder ?? null);
+      });
     }
 
     const startedSession = session.started_at ? session : await updateSessionStart(session.id);

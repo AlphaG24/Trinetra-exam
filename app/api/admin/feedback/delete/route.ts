@@ -3,6 +3,8 @@ import { ADMIN_SESSION_COOKIE } from "@/lib/auth";
 import { deleteFeedbackEntries, getAdminCommerceOverview, getSessionUser } from "@/lib/db";
 import { supabaseAdmin } from "@/lib/supabaseClient";
 
+export const runtime = "nodejs";
+
 async function requireAdmin(request: NextRequest) {
   const token = request.cookies.get(ADMIN_SESSION_COOKIE)?.value;
   return getSessionUser(token, "admin");

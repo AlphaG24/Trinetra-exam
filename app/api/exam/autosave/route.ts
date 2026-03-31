@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EXAM_SESSION_COOKIE } from "@/lib/auth";
-import { fetchSessionByToken, getMappings, insertAuditLog, upsertResponses } from "@/lib/exam-supabase";
+import {
+  fetchSessionByToken,
+  getMappings,
+  insertAuditLog,
+  mapSelectedOption,
+  upsertResponses
+} from "@/lib/exam-supabase";
 
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(EXAM_SESSION_COOKIE)?.value;
@@ -28,11 +34,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Session not found." }, { status: 404 });
     }
     const mappingRows = await getMappings(session.id);
-    const map = new Map(mappingRows.map((row) => [row.shuffled_position, row.original_question_id]));
+    const map = new Map(mappingRows.map((row) => [row.shuffled_position, row]));
     const mapped = payload.responses
       .map((response) => ({
-        questionId: map.get(response.displayNumber),
-        selectedOption: response.selectedOption,
+        questionId: map.get(response.displayNumber)?.original_question_id,
+        selectedOption: mapSelectedOption(response.selectedOption, map.get(response.displayNumber)?.option_order ?? null),
         markedForReview: response.markedForReview,
         timeSpent: response.timeSpent,
         firstVisitedAt: response.firstVisitedAt ?? null,

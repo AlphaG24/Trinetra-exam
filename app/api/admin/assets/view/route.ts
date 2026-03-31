@@ -5,6 +5,8 @@ import { ADMIN_SESSION_COOKIE } from "@/lib/auth";
 import { getSessionUser } from "@/lib/db";
 import { resolveStoredAssetPath } from "@/lib/uploads";
 
+export const runtime = "nodejs";
+
 function getContentType(filePath: string) {
   const extension = path.extname(filePath).toLowerCase();
   switch (extension) {

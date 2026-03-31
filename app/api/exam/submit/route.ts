@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EXAM_SESSION_COOKIE } from "@/lib/auth";
-import { fetchExam, fetchSessionByToken, fetchStudent, getMappings, insertAuditLog, updateSessionStatus, upsertExamResult, upsertResponses } from "@/lib/exam-supabase";
+import {
+  fetchExam,
+  fetchSessionByToken,
+  fetchStudent,
+  getMappings,
+  insertAuditLog,
+  mapSelectedOption,
+  updateSessionStatus,
+  upsertExamResult,
+  upsertResponses
+} from "@/lib/exam-supabase";
 import { supabaseAdmin } from "@/lib/supabaseClient";
 
 export async function POST(request: NextRequest) {
@@ -30,11 +40,14 @@ export async function POST(request: NextRequest) {
     const student = await fetchStudent(session.student_id);
 
     const mappingRows = await getMappings(session.id);
-    const map = new Map(mappingRows.map((row) => [row.shuffled_position, row.original_question_id]));
+    const map = new Map(mappingRows.map((row) => [row.shuffled_position, row]));
     const mappedResponses = (payload.responses ?? [])
       .map((response) => ({
-        questionId: map.get(response.displayNumber),
-        selectedOption: response.selectedOption,
+        questionId: map.get(response.displayNumber)?.original_question_id,
+        selectedOption: mapSelectedOption(
+          response.selectedOption,
+          map.get(response.displayNumber)?.option_order ?? null
+        ),
         markedForReview: response.markedForReview,
         timeSpent: response.timeSpent,
         firstVisitedAt: response.firstVisitedAt ?? null,
