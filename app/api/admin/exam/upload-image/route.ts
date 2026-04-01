@@ -12,6 +12,12 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
 async function ensureBucket() {
   const bucket = await supabaseAdmin.storage.getBucket(BUCKET_NAME);
   if (bucket.data) {
+    if (bucket.data.public !== true) {
+      const update = await supabaseAdmin.storage.updateBucket(BUCKET_NAME, { public: true });
+      if (update.error) {
+        throw new Error(update.error.message);
+      }
+    }
     return;
   }
   const created = await supabaseAdmin.storage.createBucket(BUCKET_NAME, { public: true });
