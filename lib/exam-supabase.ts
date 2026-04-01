@@ -594,6 +594,7 @@ type ImportQuestion = {
   negativeMarks?: number;
   options?: string[];
   answer: string | string[];
+  imageUrl?: string;
 };
 
 export type ImportExamPayload = {
@@ -700,7 +701,7 @@ export async function upsertExamWithQuestions(payload: ImportExamPayload): Promi
       topic: question.topic?.trim() || null,
       marks: Number.isFinite(question.marks) ? Number(question.marks) : 1,
       negative_marks: Number.isFinite(question.negativeMarks) ? Number(question.negativeMarks) : 0,
-      image_url: null
+      image_url: question.imageUrl?.trim() || null
     };
   });
 

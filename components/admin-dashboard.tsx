@@ -32,6 +32,7 @@ type ManualQuestionDraft = {
   negativeMarks: number;
   options: string;
   answer: string;
+  imageUrl: string;
 };
 
 type JsonImportTest = {
@@ -65,6 +66,7 @@ type ReviewQuestionDraft = {
   negativeMarks: number;
   optionsText: string;
   answerText: string;
+  imageUrl: string;
 };
 
 type ReviewDraft = {
@@ -173,7 +175,8 @@ const initialDraft: ManualQuestionDraft = {
   marks: 2,
   negativeMarks: 0.67,
   options: "",
-  answer: ""
+  answer: "",
+  imageUrl: ""
 };
 
 const emptyCommerce: CommerceOverview = {
@@ -217,6 +220,11 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   const [supabaseMessage, setSupabaseMessage] = useState<string | null>(null);
   const [supabaseBusy, setSupabaseBusy] = useState(false);
   const [supabaseSyncBusy, setSupabaseSyncBusy] = useState(false);
+  const [imageUploadBusy, setImageUploadBusy] = useState(false);
+  const [reviewImageUploadId, setReviewImageUploadId] = useState<string | null>(null);
+  const [manualEditId, setManualEditId] = useState<string | null>(null);
+  const [manualEditDraft, setManualEditDraft] = useState<ReviewQuestionDraft | null>(null);
+  const [manualEditImageBusy, setManualEditImageBusy] = useState(false);
   const [selectedManagedTests, setSelectedManagedTests] = useState<Record<string, boolean>>({});
   const [liveExamSessions, setLiveExamSessions] = useState<Array<{
     session_id: string;
@@ -446,13 +454,18 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
   }
 
   function addManualQuestion() {
-    if (!draft.prompt.trim() || !draft.topic.trim() || !draft.answer.trim()) {
-      setMessage("Question text, topic, and answer are required.");
+    if (!draft.prompt.trim() && !draft.imageUrl.trim()) {
+      setMessage("Provide question text or an image.");
       return;
     }
 
     if ((draft.type === "MCQ" || draft.type === "MSQ") && !draft.options.trim()) {
       setMessage("MCQ and MSQ questions need options.");
+      return;
+    }
+
+    if (!draft.answer.trim()) {
+      setMessage("Answer is required.");
       return;
     }
 
@@ -464,6 +477,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       type: draft.type,
       marks: Number(draft.marks),
       negativeMarks: draft.type === "MCQ" ? Number(draft.negativeMarks) : 0,
+      imageUrl: draft.imageUrl.trim() || undefined,
       answer:
         draft.type === "MSQ"
           ? draft.answer.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean)
@@ -479,6 +493,118 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
     setManualQuestions((current) => [...current, question]);
     setDraft(initialDraft);
     setMessage(null);
+  }
+
+  function startManualEdit(question: Question) {
+    setManualEditId(question.id);
+    setManualEditDraft(toReviewQuestionDraft(question));
+  }
+
+  function cancelManualEdit() {
+    setManualEditId(null);
+    setManualEditDraft(null);
+  }
+
+  function updateManualEdit(patch: Partial<ReviewQuestionDraft>) {
+    setManualEditDraft((current) => current ? { ...current, ...patch } : current);
+  }
+
+  function saveManualEdit() {
+    if (!manualEditDraft || !manualEditId) {
+      return;
+    }
+    if (!manualEditDraft.prompt.trim() && !manualEditDraft.imageUrl.trim()) {
+      setMessage("Provide question text or an image.");
+      return;
+    }
+    if ((manualEditDraft.type === "MCQ" || manualEditDraft.type === "MSQ") && !manualEditDraft.optionsText.trim()) {
+      setMessage("MCQ and MSQ questions need options.");
+      return;
+    }
+    if (!manualEditDraft.answerText.trim()) {
+      setMessage("Answer is required.");
+      return;
+    }
+    const updated = fromReviewQuestionDraft(manualEditDraft);
+    setManualQuestions((current) => current.map((question) => (question.id === manualEditId ? updated : question)));
+    setManualEditId(null);
+    setManualEditDraft(null);
+    setMessage(null);
+  }
+
+  async function uploadQuestionImage(file: File) {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch("/api/admin/exam/upload-image", {
+      method: "POST",
+      body: formData
+    });
+    const payload = (await response.json()) as { url?: string; error?: string };
+    if (!response.ok || !payload.url) {
+      throw new Error(payload.error ?? "Unable to upload image.");
+    }
+    return payload.url;
+  }
+
+  async function handleDraftImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    setImageUploadBusy(true);
+    setMessage(null);
+    try {
+      const url = await uploadQuestionImage(file);
+      setDraft((current) => ({ ...current, imageUrl: url }));
+      setMessage("Image uploaded successfully.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to upload image.");
+    } finally {
+      setImageUploadBusy(false);
+      event.target.value = "";
+    }
+  }
+
+  async function handleReviewImageUpload(index: number, event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    const question = reviewDraft?.questions[index];
+    if (!question) {
+      return;
+    }
+    setReviewImageUploadId(question.id);
+    setMessage(null);
+    try {
+      const url = await uploadQuestionImage(file);
+      updateReviewQuestion(index, { imageUrl: url });
+      setMessage("Image uploaded successfully.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to upload image.");
+    } finally {
+      setReviewImageUploadId(null);
+      event.target.value = "";
+    }
+  }
+
+  async function handleManualEditImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || !manualEditDraft) {
+      return;
+    }
+    setManualEditImageBusy(true);
+    setMessage(null);
+    try {
+      const url = await uploadQuestionImage(file);
+      updateManualEdit({ imageUrl: url });
+      setMessage("Image uploaded successfully.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to upload image.");
+    } finally {
+      setManualEditImageBusy(false);
+      event.target.value = "";
+    }
   }
 
   function normalizeOptionList(value: unknown) {
@@ -616,7 +742,17 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
       marks: Number.isFinite(marks) ? marks : 1,
       negativeMarks: Number.isFinite(negativeMarks) ? negativeMarks : 0,
       options: type === "NAT" ? undefined : options,
-      answer
+      answer,
+      imageUrl: String(
+        raw.image_url ??
+          raw.imageUrl ??
+          raw.image ??
+          raw.image_path ??
+          raw.imagePath ??
+          raw.imageLink ??
+          raw.image_link ??
+          ""
+      ).trim() || undefined
     };
   }
 
@@ -1649,9 +1785,93 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
               <label>Negative Marks<input type="number" step={0.01} min={0} value={draft.negativeMarks} onChange={(event) => setDraft((current) => ({ ...current, negativeMarks: Number(event.target.value) }))} /></label>
               <label>Options<textarea value={draft.options} onChange={(event) => setDraft((current) => ({ ...current, options: event.target.value }))} rows={4} placeholder="One option per line" /></label>
               <label>Correct Answer<input value={draft.answer} onChange={(event) => setDraft((current) => ({ ...current, answer: event.target.value }))} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label>
+              <div className="two-column">
+                <label>
+                  Question Image URL (optional)
+                  <input
+                    value={draft.imageUrl}
+                    onChange={(event) => setDraft((current) => ({ ...current, imageUrl: event.target.value }))}
+                    placeholder="https://..."
+                  />
+                </label>
+                <label>
+                  Upload Image
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleDraftImageUpload}
+                    disabled={imageUploadBusy}
+                  />
+                  {imageUploadBusy ? <span className="muted">Uploading...</span> : null}
+                </label>
+              </div>
+              {draft.imageUrl ? (
+                <div className="image-preview">
+                  <img src={draft.imageUrl} alt="Question preview" loading="lazy" />
+                </div>
+              ) : null}
               <button className="secondary-button" type="button" onClick={addManualQuestion}>Add Question</button>
             </div>
-            <div className="list-stack">{manualQuestions.length === 0 ? <div className="list-item"><strong>No questions added yet.</strong><p>Add questions here to create the test.</p></div> : manualQuestions.map((question, index) => <div className="list-item" key={question.id}><div className="list-item-header"><strong>Q{index + 1} | {question.type} | {question.section ?? form.subject} | {question.topic}</strong><button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button></div><p><MathText text={question.prompt} /></p></div>)}</div>
+            <div className="list-stack">
+              {manualQuestions.length === 0 ? (
+                <div className="list-item">
+                  <strong>No questions added yet.</strong>
+                  <p>Add questions here to create the test.</p>
+                </div>
+              ) : (
+                manualQuestions.map((question, index) => {
+                  const isEditing = manualEditId === question.id && manualEditDraft;
+                  return (
+                    <div className="list-item" key={question.id}>
+                      <div className="list-item-header">
+                        <strong>Q{index + 1} | {question.type} | {question.section ?? form.subject} | {question.topic}</strong>
+                        <div className="list-item-actions">
+                          {!isEditing ? (
+                            <button className="secondary-button" type="button" onClick={() => startManualEdit(question)}>Edit</button>
+                          ) : null}
+                          <button className="ghost-button" type="button" onClick={() => setManualQuestions((current) => current.filter((item) => item.id !== question.id))}>Remove</button>
+                        </div>
+                      </div>
+                      {isEditing && manualEditDraft ? (
+                        <div className="stack-form">
+                          <label>Prompt<textarea value={manualEditDraft.prompt} onChange={(event) => updateManualEdit({ prompt: event.target.value })} rows={3} /></label>
+                          <label>Topic<input value={manualEditDraft.topic} onChange={(event) => updateManualEdit({ topic: event.target.value })} /></label>
+                          <div className="two-column">
+                            <label>Type<select value={manualEditDraft.type} onChange={(event) => updateManualEdit({ type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label>
+                            <label>Marks<input type="number" min={1} step={0.5} value={manualEditDraft.marks} onChange={(event) => updateManualEdit({ marks: Number(event.target.value) })} /></label>
+                          </div>
+                          <label>Negative Marks<input type="number" min={0} step={0.01} value={manualEditDraft.negativeMarks} onChange={(event) => updateManualEdit({ negativeMarks: Number(event.target.value) })} /></label>
+                          <label>Options<textarea value={manualEditDraft.optionsText} onChange={(event) => updateManualEdit({ optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label>
+                          <label>Correct Answer<input value={manualEditDraft.answerText} onChange={(event) => updateManualEdit({ answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label>
+                          <div className="two-column">
+                            <label>Image URL<input value={manualEditDraft.imageUrl} onChange={(event) => updateManualEdit({ imageUrl: event.target.value })} placeholder="https://..." /></label>
+                            <label>Upload Image<input type="file" accept="image/*" onChange={handleManualEditImageUpload} disabled={manualEditImageBusy} />{manualEditImageBusy ? <span className="muted">Uploading...</span> : null}</label>
+                          </div>
+                          {manualEditDraft.imageUrl ? (
+                            <div className="image-preview">
+                              <img src={manualEditDraft.imageUrl} alt={`Question ${index + 1} preview`} loading="lazy" />
+                            </div>
+                          ) : null}
+                          <div className="button-row">
+                            <button className="primary-button" type="button" onClick={saveManualEdit}>Save Changes</button>
+                            <button className="ghost-button" type="button" onClick={cancelManualEdit}>Cancel</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          {question.prompt ? <p><MathText text={question.prompt} /></p> : <p className="muted">Image-only question.</p>}
+                          {question.imageUrl ? (
+                            <div className="image-preview">
+                              <img src={question.imageUrl} alt={`Question ${index + 1}`} loading="lazy" />
+                            </div>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -1864,7 +2084,7 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
         </div>
         <div className="list-stack">{tests.map((test) => {
           const isReviewing = reviewDraft?.testId === test.id;
-          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><label className="toggle-card"><input type="checkbox" checked={Boolean(selectedManagedTests[test.id])} onChange={() => toggleManagedTestSelection(test.id)} /><span>Select</span></label><a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${test.id}`}>Export XLSX</a><button className="secondary-button" type="button" onClick={() => void publishResults(test.id)}>Publish Results</button><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label></div></div>)}</div></div></div> : null}</div>;
+          return <div className="list-item" key={test.id}><div className="list-item-header"><div><strong>{test.title}</strong><p>{test.subject} | {test.durationMinutes} minutes | {test.questions.length} questions</p></div><div className="list-item-actions"><label className="toggle-card"><input type="checkbox" checked={Boolean(selectedManagedTests[test.id])} onChange={() => toggleManagedTestSelection(test.id)} /><span>Select</span></label><a className="secondary-button" href={`/api/admin/exam/export-xlsx?examId=${test.id}`}>Export XLSX</a><button className="secondary-button" type="button" onClick={() => void publishResults(test.id)}>Publish Results</button><button className="ghost-button" type="button" onClick={() => startReview(test)}>{isReviewing ? "Reviewing" : "Review Questions"}</button><button className="danger-button" type="button" onClick={() => void deleteTestAction(test.id, test.title)}>Delete Test</button></div></div><div className="badge-row"><span className="chip">{test.gateSyllabusOnly ? "GATE only" : "Mixed syllabus"}</span><span className="chip">Submission: {test.submissionPolicy}</span>{test.availabilityYears.map((year) => <span className="chip" key={`${test.id}-${year}`}>{year}</span>)}</div><p>{test.notes}</p>{isReviewing && reviewDraft ? <div className="panel panel-inset page-stack"><div className="panel-heading compact-heading"><div><h3>Review And Update</h3><p>Edit questions and notes before students attempt the final version.</p></div><div className="list-item-actions"><button className="secondary-button" type="button" onClick={addReviewQuestion}>Add Question</button><button className="primary-button" type="button" onClick={() => void saveReview()} disabled={savingReview}>{savingReview ? "Saving..." : "Save Review"}</button></div></div><div className="page-stack review-editor-panel"><label>Test Notes<textarea value={reviewDraft.notes} onChange={(event) => setReviewDraft((current) => current ? { ...current, notes: event.target.value } : current)} rows={3} /></label><div className="list-stack">{reviewDraft.questions.map((question, index) => <div className="feature-card" key={question.id}><div className="list-item-header"><strong>Q{index + 1}</strong><button className="ghost-button" type="button" onClick={() => removeReviewQuestion(index)}>Remove</button></div><div className="stack-form"><label>Prompt<textarea value={question.prompt} onChange={(event) => updateReviewQuestion(index, { prompt: event.target.value })} rows={3} /></label><label>Topic<input value={question.topic} onChange={(event) => updateReviewQuestion(index, { topic: event.target.value })} /></label><div className="two-column"><label>Type<select value={question.type} onChange={(event) => updateReviewQuestion(index, { type: event.target.value as Question["type"] })}><option value="MCQ">MCQ</option><option value="MSQ">MSQ</option><option value="NAT">NAT</option></select></label><label>Marks<input type="number" min={1} step={0.5} value={question.marks} onChange={(event) => updateReviewQuestion(index, { marks: Number(event.target.value) })} /></label></div><label>Negative Marks<input type="number" min={0} step={0.01} value={question.negativeMarks} onChange={(event) => updateReviewQuestion(index, { negativeMarks: Number(event.target.value) })} /></label><label>Options<textarea value={question.optionsText} onChange={(event) => updateReviewQuestion(index, { optionsText: event.target.value })} rows={4} placeholder="One option per line" /></label><label>Correct Answer<input value={question.answerText} onChange={(event) => updateReviewQuestion(index, { answerText: event.target.value })} placeholder="MCQ: B | MSQ: A,C | NAT: 12" /></label><div className="two-column"><label>Image URL<input value={question.imageUrl} onChange={(event) => updateReviewQuestion(index, { imageUrl: event.target.value })} placeholder="https://..." /></label><label>Upload Image<input type="file" accept="image/*" onChange={(event) => handleReviewImageUpload(index, event)} disabled={reviewImageUploadId === question.id} />{reviewImageUploadId === question.id ? <span className="muted">Uploading...</span> : null}</label></div>{question.imageUrl ? <div className="image-preview"><img src={question.imageUrl} alt={`Question ${index + 1} preview`} loading="lazy" /></div> : null}</div></div>)}</div></div></div> : null}</div>;
         })}</div>
       </section>
 
@@ -1920,17 +2140,51 @@ export function AdminDashboard({ subjects, initialTests }: AdminDashboardProps) 
 }
 
 function toReviewQuestionDraft(question: Question): ReviewQuestionDraft {
-  return { id: question.id, prompt: question.prompt, topic: question.topic, type: question.type, marks: question.marks, negativeMarks: question.negativeMarks, optionsText: question.options?.join("\n") ?? "", answerText: Array.isArray(question.answer) ? question.answer.join(",") : question.answer };
+  return {
+    id: question.id,
+    prompt: question.prompt,
+    topic: question.topic,
+    type: question.type,
+    marks: question.marks,
+    negativeMarks: question.negativeMarks,
+    optionsText: question.options?.join("\n") ?? "",
+    answerText: Array.isArray(question.answer) ? question.answer.join(",") : question.answer,
+    imageUrl: question.imageUrl ?? ""
+  };
 }
 
 function fromReviewQuestionDraft(question: ReviewQuestionDraft): Question {
   const options = question.optionsText.split("\n").map((item) => item.trim()).filter(Boolean);
-  const normalizedAnswer = question.type === "MSQ" ? question.answerText.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean) : question.type === "NAT" ? question.answerText.trim() : question.answerText.trim().toUpperCase();
-  return { id: question.id, prompt: question.prompt.trim(), topic: question.topic.trim(), type: question.type, marks: Number(question.marks), negativeMarks: question.type === "MCQ" ? Number(question.negativeMarks) : 0, options: question.type === "NAT" ? undefined : options, answer: normalizedAnswer };
+  const normalizedAnswer = question.type === "MSQ"
+    ? question.answerText.split(",").map((item) => item.trim().toUpperCase()).filter(Boolean)
+    : question.type === "NAT"
+      ? question.answerText.trim()
+      : question.answerText.trim().toUpperCase();
+  return {
+    id: question.id,
+    prompt: question.prompt.trim(),
+    topic: question.topic.trim(),
+    type: question.type,
+    marks: Number(question.marks),
+    negativeMarks: question.type === "MCQ" ? Number(question.negativeMarks) : 0,
+    options: question.type === "NAT" ? undefined : options,
+    answer: normalizedAnswer,
+    imageUrl: question.imageUrl?.trim() || undefined
+  };
 }
 
 function createEmptyReviewQuestion(): ReviewQuestionDraft {
-  return { id: `review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, prompt: "", topic: "", type: "MCQ", marks: 2, negativeMarks: 0.67, optionsText: "", answerText: "" };
+  return {
+    id: `review-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    prompt: "",
+    topic: "",
+    type: "MCQ",
+    marks: 2,
+    negativeMarks: 0.67,
+    optionsText: "",
+    answerText: "",
+    imageUrl: ""
+  };
 }
 function formatAdminDateTime(value: string) {
   return new Date(value).toLocaleString("en-IN", {

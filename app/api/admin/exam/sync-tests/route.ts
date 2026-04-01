@@ -50,7 +50,8 @@ export async function POST(request: NextRequest) {
           section: question.section,
           marks: question.marks,
           options: question.options,
-          answer: question.answer
+          answer: question.answer,
+          imageUrl: question.imageUrl
         }))
       });
       results.push(created);

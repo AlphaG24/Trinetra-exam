@@ -45,6 +45,7 @@ export type Question = {
   negativeMarks: number;
   options?: string[];
   answer: string | string[];
+  imageUrl?: string;
 };
 
 export type ParseSummary = {
