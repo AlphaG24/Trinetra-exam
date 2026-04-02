@@ -2206,14 +2206,14 @@ export function PilotExam({ testId }: { testId: string }) {
                 <p>{currentQuestion?.subject ?? "General"} {currentQuestion?.topic ? `| ${currentQuestion?.topic}` : ""}</p>
               </div>
             </div>
+            <div className="question-prompt exam-no-select">
+              <MathText text={currentQuestion?.question_text} />
+            </div>
             {currentQuestion?.image_url ? (
               <div className="question-image">
                 <img src={currentQuestion.image_url} alt="Question visual" loading="lazy" />
               </div>
             ) : null}
-            <div className="question-prompt exam-no-select">
-              <MathText text={currentQuestion?.question_text} />
-            </div>
             <div className="response-form">
               {renderOptions(currentQuestion, resolveDisplayedSelection(currentDisplayNumber), (value) => handleSelectOption(currentDisplayNumber, value))}
             </div>
